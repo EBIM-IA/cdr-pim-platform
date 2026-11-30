@@ -1,8 +1,22 @@
-import type { WorkspaceDto, WorkspaceQuery } from '@cdr/contracts';
+import {
+  normalizeAxInboundProduct,
+  type AxInboundProduct,
+  type AxInboxMonitorDto,
+  type WorkspaceQuery,
+} from '@cdr/contracts';
 import { NotFoundError } from '@cdr/shared';
 import type { Sql } from '../../../database/drizzle.client';
 
-type Batch = NonNullable<WorkspaceDto['axInbox']>['recentBatches'][number];
+type Batch = AxInboxMonitorDto['recentBatches'][number];
+type AxInboxRecord = AxInboxMonitorDto['records'][number];
+type RawRecord = Omit<AxInboxRecord, 'sourceModifiedAt' | 'payload'> & {
+  sourceModifiedAt: Date | string | null;
+  payload: AxInboundProduct;
+};
+type BatchWarnings = Pick<
+  NonNullable<AxInboxMonitorDto['selectedBatch']>,
+  'contractWarnings' | 'warningRecordCount'
+>;
 type RawBatch = Omit<Batch, 'sentAt' | 'receivedAt'> & {
   sentAt: Date | string;
   receivedAt: Date | string;
@@ -18,7 +32,7 @@ const present = (row: RawBatch): Batch => ({
 export class PostgresAxInboxReadModel {
   constructor(private readonly sql: Sql) {}
 
-  async read(query: WorkspaceQuery): Promise<NonNullable<WorkspaceDto['axInbox']>> {
+  async read(query: WorkspaceQuery): Promise<AxInboxMonitorDto> {
     const page = query.page ?? 1,
       pageSize = query.pageSize ?? 100;
     const [totals, batches] = await Promise.all([
@@ -37,24 +51,34 @@ export class PostgresAxInboxReadModel {
       selected = rows[0];
       if (!selected) throw new NotFoundError('AX inbox batch', query.axBatchId);
     }
-    const records = selected
-      ? await this.sql<
-          {
-            id: string;
-            rowNumber: number;
-            itemCode: string;
-            supplierCode: string;
-            sourceModifiedAt: Date | string | null;
-          }[]
-        >`SELECT id::text, row_number AS "rowNumber", item_code AS "itemCode", supplier_code AS "supplierCode", source_modified_at AS "sourceModifiedAt" FROM ax_inbound_records WHERE batch_id = ${selected.id}::uuid ORDER BY row_number LIMIT ${pageSize} OFFSET ${(page - 1) * pageSize}`
-      : [];
+    const [records, diagnostics] = selected
+      ? await Promise.all([
+          this.sql<RawRecord[]>`
+            SELECT id::text, row_number AS "rowNumber", item_code AS "itemCode",
+              supplier_code AS "supplierCode", source_modified_at AS "sourceModifiedAt", payload
+            FROM ax_inbound_records WHERE batch_id = ${selected.id}::uuid
+            ORDER BY row_number LIMIT ${pageSize} OFFSET ${(page - 1) * pageSize}
+          `,
+          this.sql<BatchWarnings[]>`
+            SELECT contract_warnings AS "contractWarnings", warning_record_count AS "warningRecordCount"
+            FROM ax_inbound_batches WHERE id = ${selected.id}::uuid
+          `,
+        ])
+      : [[], []];
     return {
       totalBatches: totals[0]?.batches ?? 0,
       totalRecords: totals[0]?.records ?? 0,
       recentBatches: batches.map(present),
-      selectedBatch: selected ? present(selected) : null,
+      selectedBatch: selected
+        ? {
+            ...present(selected),
+            contractWarnings: diagnostics[0]?.contractWarnings ?? [],
+            warningRecordCount: diagnostics[0]?.warningRecordCount ?? 0,
+          }
+        : null,
       records: records.map((row) => ({
         ...row,
+        payload: normalizeAxInboundProduct(row.payload),
         sourceModifiedAt: row.sourceModifiedAt ? asIso(row.sourceModifiedAt) : null,
       })),
       page,

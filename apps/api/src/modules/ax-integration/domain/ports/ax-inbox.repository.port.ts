@@ -1,5 +1,7 @@
-import type { AxProduct } from '@cdr/contracts';
+import type { AxInboundProduct } from '@cdr/contracts';
 import type { Uuid } from '@cdr/shared';
+
+import type { AxContractWarning } from '../ax-batch-reception';
 
 export interface AxInboxBatch {
   readonly id: Uuid;
@@ -7,7 +9,9 @@ export interface AxInboxBatch {
   readonly idLote: string;
   readonly fechaEnvio: Date;
   readonly sistemaOrigen: string | null;
-  readonly productos: readonly AxProduct[];
+  readonly productos: readonly AxInboundProduct[];
+  readonly contractWarnings: readonly AxContractWarning[];
+  readonly warningRecordCount: number;
   readonly requestHash: string;
   readonly receivedAt: Date;
   readonly correlationId: string;

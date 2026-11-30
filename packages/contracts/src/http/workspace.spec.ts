@@ -84,6 +84,11 @@ describe('workspace contract', () => {
     expect(workspaceQuerySchema.safeParse({ categoryId: 'not-a-uuid' }).success).toBe(false);
   });
 
+  it('keeps the original external identifier when opening an AX batch', () => {
+    const axBatchId = ' AX 000123/2 ';
+    expect(workspaceQuerySchema.parse({ axBatchId }).axBatchId).toBe(axBatchId);
+  });
+
   it('accepts report attribute selectors for a maximum length definition key and enforces 160 characters', () => {
     const definitionKey = 'a'.repeat(100);
     expect(catalogGridColumnSchema.shape.key.parse(definitionKey)).toBe(definitionKey);

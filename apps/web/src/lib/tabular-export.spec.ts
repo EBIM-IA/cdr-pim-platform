@@ -18,8 +18,9 @@ describe('tabular export', () => {
   });
 
   it('neutralizes spreadsheet formulas in untrusted text cells', () => {
-    const csv = createCsvText({ headers: ['Dato'], rows: [['=HYPERLINK("bad")']] });
+    const csv = createCsvText({ headers: ['Dato'], rows: [['=HYPERLINK("bad")'], [''], ['  ']] });
     expect(csv).toContain('"\'=HYPERLINK(""bad"")"');
+    expect(csv.endsWith('""\r\n"  "\r\n')).toBe(true);
   });
 
   it('creates an OOXML ZIP containing the filtered worksheet values', () => {

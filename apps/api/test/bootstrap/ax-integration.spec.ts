@@ -1,6 +1,11 @@
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
+
 import { type ApiEnv, loadApiEnv } from '@cdr/config';
+import { AX_MAX_BODY_BYTES, AX_MAX_PRODUCTS, axSyncRequestSchema } from '@cdr/contracts';
 import { ConflictError, type Logger } from '@cdr/shared';
 import type { INestApplication } from '@nestjs/common';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -17,6 +22,7 @@ import {
   TOKEN_SERVICE,
   type TokenServicePort,
 } from '../../src/modules/identity/domain/ports/token-service.port';
+import { configureBodyParsers } from '../../src/shared/http/body-parser';
 import { API_ENV, LOGGER } from '../../src/shared/tokens';
 
 const AX_TOKEN = 'ax-bootstrap-test-token-'.padEnd(64, '0');
@@ -41,6 +47,7 @@ const TEST_ENV: NodeJS.ProcessEnv = {
   AX_INTEGRATION_TOKEN: AX_TOKEN,
   RATE_LIMIT_GLOBAL: '1000',
   RATE_LIMIT_DEFAULT: '1000',
+  RATE_LIMIT_INTEGRATION: '30',
 };
 
 const PATH = '/api/v1/productos/sincronizar';
@@ -60,6 +67,21 @@ const batch = {
     },
   ],
 };
+const sismeticBatch = {
+  fechaEnvio: '2026-09-07T09:30:00.000',
+  productos: [
+    {
+      codigoArticulo: 'ART-000123',
+      categorizacion: 'RODAMIENTOS Y AFINES -> RODAMIENTO -> DE BOLAS RIGIDO',
+      frecuencia: 'NINGUNO',
+      ecommerce: '0',
+      bloqueadoVenta: true,
+      bloqueadoCompra: '1',
+      especificacionObservacion: 'CANASTILLA DE POLIAMIDA',
+      fechaModificacion: '2026-09-01T10:12:24.000',
+    },
+  ],
+} as const;
 
 class MemoryInbox implements AxInboxRepositoryPort {
   batches: AxInboxBatch[] = [];
@@ -103,7 +125,10 @@ async function createApp(inbox: AxInboxRepositoryPort, env?: ApiEnv) {
     .overrideProvider(AX_INBOX_REPOSITORY)
     .useValue(inbox);
   if (env) builder = builder.overrideProvider(API_ENV).useValue(env);
-  const app = (await builder.compile()).createNestApplication();
+  const app = (await builder.compile()).createNestApplication<NestExpressApplication>({
+    bodyParser: false,
+  });
+  configureBodyParsers(app);
   (app.getHttpAdapter().getInstance() as { set(setting: string, value: number): void }).set(
     'trust proxy',
     1,
@@ -126,6 +151,7 @@ describe('AX -> PIM inbound HTTP pipeline', () => {
   beforeEach(() => inbox.clear());
 
   const post = () => request(app.getHttpServer()).post(PATH).set('x-forwarded-for', nextIp());
+  const postFromAx = () => post().set('authorization', `Bearer ${AX_TOKEN}`);
 
   it('stores a valid batch and exposes its status', async () => {
     const response = await post()
@@ -154,6 +180,22 @@ describe('AX -> PIM inbound HTTP pipeline', () => {
       sistemaOrigen: 'SISMETIC_AX',
       requestHash: expect.stringMatching(/^sha256:[0-9a-f]{64}$/),
     });
+  });
+
+  it('receives the published v1.2 example as-is and keeps all fields', async () => {
+    const example = await readFile(
+      path.resolve(process.cwd(), '../../docs/integrations/ax/CDR_PIM_AX_v1.2_ejemplo_lote.json'),
+      'utf8',
+    );
+    const parsed = axSyncRequestSchema.parse(JSON.parse(example));
+    const response = await postFromAx().type('json').send(example).expect(202);
+
+    expect(response.body).toMatchObject({
+      idLote: parsed.idLote,
+      estado: 'RECIBIDO',
+      registrosRecibidos: parsed.productos.length,
+    });
+    expect(inbox.batches[0]?.productos).toEqual(parsed.productos);
   });
 
   it('is idempotent and rejects a changed retry', async () => {
@@ -187,6 +229,232 @@ describe('AX -> PIM inbound HTTP pipeline', () => {
     expect(logged).not.toContain(AX_TOKEN);
     expect(logged).not.toContain('000123');
     expect(logged).not.toContain('PRV-01');
+  });
+
+  it.each([
+    ['categoriaNivel1', 1],
+    ['categoriaNivel2', false],
+    ['frecuencia', 1],
+    ['ecommerce', 'SI'],
+    ['bloqueadoVenta', 'NO'],
+    ['bloqueadoCompra', 0],
+    ['especificacionTecnica', {}],
+    ['descripcion', []],
+    ['fechaModificacion', '2026-09-28T15:00:00'],
+  ])('identifies %s when the product field is invalid', async (field, value) => {
+    const response = await postFromAx()
+      .send({ ...batch, productos: [{ ...batch.productos[0], [field]: value }] })
+      .expect(400);
+
+    expect(response.body.error).toMatchObject({
+      code: 'VALIDATION_FAILED',
+      details: { issues: [expect.objectContaining({ path: `productos.0.${field}` })] },
+    });
+    expect(inbox.batches).toHaveLength(0);
+  });
+
+  it('receives the published Sismetic example and exposes the inbox receipt by its generated ID', async () => {
+    const example = await readFile(
+      path.resolve(
+        process.cwd(),
+        '../../docs/integrations/ax/CDR_PIM_AX_sismetic_ejemplo_lote.json',
+      ),
+      'utf8',
+    );
+    const sent: { productos: unknown[] } = JSON.parse(example);
+    const response = await postFromAx().type('json').send(example).expect(202);
+
+    expect(response.body).toMatchObject({
+      idLote: expect.stringMatching(/^AX-AUTO-[0-9a-f]{64}$/),
+      estado: 'RECIBIDO',
+      registrosRecibidos: sent.productos.length,
+    });
+    expect(inbox.batches[0]?.productos).toEqual(sent.productos);
+    expect(inbox.batches[0]?.fechaEnvio.toISOString()).toBe('2026-09-07T14:30:00.000Z');
+
+    const idLote: string = response.body.idLote;
+    const status = await request(app.getHttpServer())
+      .get(`/api/v1/productos/sincronizaciones/${idLote}`)
+      .set('x-forwarded-for', nextIp())
+      .set('authorization', `Bearer ${AX_TOKEN}`)
+      .expect(200);
+    expect(status.body).toMatchObject({
+      idLote,
+      estado: 'RECIBIDO',
+      registrosRecibidos: sent.productos.length,
+      fechaEnvio: '2026-09-07T14:30:00.000Z',
+      fechaRecepcion: response.body.fechaRecepcion,
+      requestHash: `sha256:${idLote.slice('AX-AUTO-'.length)}`,
+    });
+  });
+
+  it('returns the same generated ID for a reordered retry and a different ID for changed data', async () => {
+    const initial = await postFromAx().send(sismeticBatch).expect(202);
+    const product = sismeticBatch.productos[0];
+    const retry = {
+      productos: [Object.fromEntries(Object.entries(product).reverse())],
+      fechaEnvio: sismeticBatch.fechaEnvio,
+    };
+    const repeated = await postFromAx()
+      .type('json')
+      .send(JSON.stringify(retry, null, 2))
+      .expect(202);
+    expect(repeated.body).toMatchObject({
+      idLote: initial.body.idLote,
+      fechaRecepcion: initial.body.fechaRecepcion,
+    });
+    expect(inbox.batches).toHaveLength(1);
+    expect(inbox.batches[0]?.productos).toEqual(sismeticBatch.productos);
+
+    const changed = await postFromAx()
+      .send({ ...sismeticBatch, productos: [{ ...product, ecommerce: '1' }] })
+      .expect(202);
+    expect(changed.body.idLote).not.toBe(initial.body.idLote);
+    expect(inbox.batches).toHaveLength(2);
+  });
+
+  it('keeps an explicit Sismetic lot ID and rejects changes to the same lot', async () => {
+    const explicit = {
+      ...sismeticBatch,
+      idLote: 'SISMETIC-123',
+      fechaEnvio: '2026-09-07T09:30:00.000+02:00',
+    };
+    const initial = await postFromAx().send(explicit).expect(202);
+    const repeated = await postFromAx().send(explicit).expect(202);
+    expect(initial.body.idLote).toBe(explicit.idLote);
+    expect(repeated.body.fechaRecepcion).toBe(initial.body.fechaRecepcion);
+    expect(inbox.batches[0]?.fechaEnvio.toISOString()).toBe('2026-09-07T07:30:00.000Z');
+
+    const changed = await postFromAx()
+      .send({ ...explicit, productos: [{ ...explicit.productos[0], ecommerce: false }] })
+      .expect(409);
+    expect(changed.body.error.code).toBe('CONFLICT');
+    expect(inbox.batches).toHaveLength(1);
+  });
+
+  it.each([
+    ['a flag with SI', { ecommerce: 'SI' }, 'productos.0.ecommerce'],
+    [
+      'a missing modification date',
+      { fechaModificacion: undefined },
+      'productos.0.fechaModificacion',
+    ],
+    ['an unknown key', { especificacionObservaciones: 'Incorrect' }, 'productos.0'],
+  ] as const)('rejects %s in the Sismetic format', async (_case, fields, issuePath) => {
+    const response = await postFromAx()
+      .send({ ...sismeticBatch, productos: [{ ...sismeticBatch.productos[0], ...fields }] })
+      .expect(400);
+
+    expect(response.body.error).toMatchObject({
+      code: 'VALIDATION_FAILED',
+      details: { issues: [expect.objectContaining({ path: issuePath })] },
+    });
+    expect(inbox.batches).toHaveLength(0);
+  });
+
+  it('requires fechaEnvio in the Sismetic format', async () => {
+    const response = await postFromAx().send({ productos: sismeticBatch.productos }).expect(400);
+    expect(response.body.error).toMatchObject({
+      code: 'VALIDATION_FAILED',
+      details: { issues: [expect.objectContaining({ path: 'fechaEnvio' })] },
+    });
+    expect(inbox.batches).toHaveLength(0);
+  });
+
+  it('still requires codigoLinea for an explicitly canonical product', async () => {
+    const response = await postFromAx()
+      .send({
+        ...batch,
+        productos: [
+          { ...batch.productos[0], codigoLinea: undefined, categoriaNivel1: 'RODAMIENTOS' },
+        ],
+      })
+      .expect(400);
+
+    expect(response.body.error).toMatchObject({
+      code: 'VALIDATION_FAILED',
+      details: { issues: [expect.objectContaining({ path: 'productos.0.codigoLinea' })] },
+    });
+    expect(inbox.batches).toHaveLength(0);
+  });
+
+  it('returns the issue path for a duplicate article and a batch with too many products', async () => {
+    const product = batch.productos[0];
+    const duplicate = await postFromAx()
+      .send({ ...batch, productos: [product, product] })
+      .expect(400);
+    expect(duplicate.body.error.details.issues).toEqual([
+      expect.objectContaining({ path: 'productos.1.codigoArticulo' }),
+    ]);
+
+    const oversized = await postFromAx()
+      .send({
+        ...batch,
+        productos: Array.from({ length: AX_MAX_PRODUCTS + 1 }, (_, index) => ({
+          ...product,
+          codigoArticulo: String(index),
+        })),
+      })
+      .expect(400);
+    expect(oversized.body.error.details.issues).toEqual([
+      expect.objectContaining({ path: 'productos' }),
+    ]);
+    expect(inbox.batches).toHaveLength(0);
+  });
+
+  it('stores a valid 100-product batch larger than 101 KiB', async () => {
+    const largeBatch = {
+      ...batch,
+      productos: Array.from({ length: AX_MAX_PRODUCTS }, (_, index) => ({
+        ...batch.productos[0],
+        codigoArticulo: String(index).padStart(6, '0'),
+        especificacionTecnica: 'A'.repeat(1000),
+        ecommerce: false,
+        bloqueadoVenta: true,
+        bloqueadoCompra: false,
+      })),
+    };
+    expect(Buffer.byteLength(JSON.stringify(largeBatch))).toBeGreaterThan(101 * 1024);
+
+    const response = await postFromAx().send(largeBatch).expect(202);
+    expect(response.body).toMatchObject({
+      estado: 'RECIBIDO',
+      registrosRecibidos: AX_MAX_PRODUCTS,
+    });
+    expect(inbox.batches[0]?.productos).toEqual(largeBatch.productos);
+  });
+
+  it('rejects a JSON body above 512 KiB with a correlated 413', async () => {
+    const json = JSON.stringify(batch);
+    const response = await postFromAx()
+      .set('x-correlation-id', 'ax-body-limit-test')
+      .type('json')
+      .send(json.padEnd(AX_MAX_BODY_BYTES + 1))
+      .expect(413);
+
+    expect(response.headers['x-correlation-id']).toBe('ax-body-limit-test');
+    expect(response.body.error).toMatchObject({
+      code: 'PAYLOAD_TOO_LARGE',
+      details: { limitBytes: AX_MAX_BODY_BYTES },
+      correlationId: 'ax-body-limit-test',
+      path: PATH,
+    });
+    expect(inbox.batches).toHaveLength(0);
+  });
+
+  it('returns Retry-After after 30 requests from the same IP', async () => {
+    const ip = nextIp();
+    const repeat = () =>
+      request(app.getHttpServer())
+        .post(PATH)
+        .set('x-forwarded-for', ip)
+        .set('authorization', `Bearer ${AX_TOKEN}`)
+        .send(batch);
+
+    for (let attempt = 0; attempt < 30; attempt += 1) await repeat().expect(202);
+    const response = await repeat().expect(429);
+    expect(response.headers['retry-after']).toMatch(/^\d+$/);
+    expect(response.body.error.code).toBe('TOO_MANY_REQUESTS');
   });
 });
 

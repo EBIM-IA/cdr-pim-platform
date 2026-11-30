@@ -1,21 +1,36 @@
-import { Body, Controller, Get, Header, HttpCode, Param, Post } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Header,
+  HttpCode,
+  Param,
+  type PipeTransform,
+  Post,
+} from '@nestjs/common';
 import {
   ApiAcceptedResponse,
   ApiBearerAuth,
+  ApiBody,
   ApiOkResponse,
   ApiOperation,
+  ApiPayloadTooLargeResponse,
   ApiTags,
 } from '@nestjs/swagger';
 import {
   AX_SYNC_STATUS_ROUTE,
   AX_SYNC_ROUTE,
+  type AxInboundSyncRequest,
   type AxSyncAcceptedResponse,
   type AxSyncBatchStatusResponse,
-  type AxSyncRequest,
+  apiErrorSchema,
   axBatchIdSchema,
+  axInboundSyncRequestSchema,
+  axSupplierSyncRequestSchema,
   axSyncAcceptedResponseSchema,
   axSyncBatchStatusResponseSchema,
   axSyncRequestSchema,
+  isAxSupplierRequest,
 } from '@cdr/contracts';
 
 import { openApiSchema } from '../../../shared/http/openapi';
@@ -28,8 +43,17 @@ import {
 import { AxIntegrationRoute } from './ax-integration-route.decorator';
 import { AX_INBOUND_HEADER } from './guards/ax-integration-auth.guard';
 
+const canonicalAxBatchPipe = new ZodValidationPipe(axSyncRequestSchema);
+const supplierAxBatchPipe = new ZodValidationPipe(axSupplierSyncRequestSchema);
+const inboundAxBatchPipe: PipeTransform<unknown, AxInboundSyncRequest> = {
+  transform(value, metadata) {
+    const pipe = isAxSupplierRequest(value) ? supplierAxBatchPipe : canonicalAxBatchPipe;
+    return pipe.transform(value, metadata);
+  },
+};
+
 /**
- * Sismetic / Dynamics AX -> PIM, contract v1.1, one-way inbound receiver.
+ * Sismetic / Dynamics AX -> PIM, contract v1.2, one-way inbound receiver.
  *
  * The Spanish route is part of the contract delivered to Sismetic: never rename it. This is
  * a master-system integration, deliberately separate from ProductsController (human
@@ -56,9 +80,11 @@ export class AxSyncController {
   @ApiOperation({
     summary: 'Receive and persist an AX product batch',
   })
+  @ApiBody({ schema: openApiSchema(axInboundSyncRequestSchema) })
   @ApiAcceptedResponse({ schema: openApiSchema(axSyncAcceptedResponseSchema) })
+  @ApiPayloadTooLargeResponse({ schema: openApiSchema(apiErrorSchema) })
   async sincronizar(
-    @Body(new ZodValidationPipe(axSyncRequestSchema)) batch: AxSyncRequest,
+    @Body(inboundAxBatchPipe) batch: AxInboundSyncRequest,
   ): Promise<AxSyncAcceptedResponse> {
     return axSyncAcceptedResponseSchema.parse(await this.receiveAxBatch.execute(batch));
   }

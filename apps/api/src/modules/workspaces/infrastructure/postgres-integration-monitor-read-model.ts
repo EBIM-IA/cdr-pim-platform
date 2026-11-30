@@ -5,14 +5,22 @@ export class PostgresIntegrationMonitorReadModel {
   constructor(private readonly sql: Sql) {}
   async read() {
     const [summaries, executions] = await Promise.all([
-      this
-        .sql`SELECT (SELECT COUNT(*)::int FROM ax_inbound_batches) AS "axBatches", (SELECT COALESCE(SUM(record_count),0)::int FROM ax_inbound_batches) AS "axRecords",
-      COUNT(*) FILTER (WHERE b.status='processing' OR e.status IN ('queued','processing'))::int AS "importsProcessing",
-      COUNT(*) FILTER (WHERE b.status='failed' OR e.status='failed')::int AS "importsFailed",
-      COUNT(*) FILTER (WHERE b.status='confirmed')::int AS "importsConfirmed",
-      COALESCE(SUM(b.valid_rows) FILTER (WHERE b.status='confirmed'),0)::int AS "importRowsApplied",
-      (SELECT COUNT(*)::int FROM audit_entries WHERE action='ai_generated') AS "aiGenerations"
-      FROM import_batches b LEFT JOIN import_executions e ON e.batch_id=b.id`,
+      this.sql`
+        SELECT ax.*, imports.*,
+          (SELECT COUNT(*)::int FROM audit_entries WHERE action='ai_generated') AS "aiGenerations"
+        FROM (
+          SELECT COUNT(*)::int AS "axBatches", COALESCE(SUM(record_count), 0)::int AS "axRecords",
+            COALESCE(SUM(warning_record_count), 0)::int AS "axWarningRecords"
+          FROM ax_inbound_batches
+        ) ax CROSS JOIN (
+          SELECT
+            COUNT(*) FILTER (WHERE b.status='processing' OR e.status IN ('queued','processing'))::int AS "importsProcessing",
+            COUNT(*) FILTER (WHERE b.status='failed' OR e.status='failed')::int AS "importsFailed",
+            COUNT(*) FILTER (WHERE b.status='confirmed')::int AS "importsConfirmed",
+            COALESCE(SUM(b.valid_rows) FILTER (WHERE b.status='confirmed'),0)::int AS "importRowsApplied"
+          FROM import_batches b LEFT JOIN import_executions e ON e.batch_id=b.id
+        ) imports
+      `,
       this.sql`SELECT * FROM (
         SELECT b.id::text AS id, 'ax' AS system, 'Recepción PUSH (sin aplicar al catálogo)' AS operation, b.status, b.record_count AS records,
           NULL::integer AS "succeededRecords", NULL::integer AS "failedRecords", b.received_at AS "startedAt", b.received_at AS "finishedAt", NULL::float AS "durationMs",

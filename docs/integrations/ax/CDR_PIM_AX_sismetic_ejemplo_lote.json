@@ -1,0 +1,33 @@
+{
+  "fechaEnvio": "2026-09-07T09:30:00.000",
+  "productos": [
+    {
+      "codigoArticulo": "ART-000123",
+      "codigoProveedor": "PROV-045",
+      "codigoUnificador": "UNI-000123",
+      "tipoAplicacion": "INDUSTRIAL",
+      "marca": "KOYO",
+      "categorizacion": "RODAMIENTOS Y AFINES -> RODAMIENTO -> DE BOLAS RIGIDO",
+      "frecuencia": "X",
+      "ecommerce": "1",
+      "bloqueadoVenta": "0",
+      "bloqueadoCompra": "0",
+      "especificacionObservacion": "CANASTILLA DE POLIAMIDA",
+      "fechaModificacion": "2026-09-01T10:12:24.000"
+    },
+    {
+      "codigoArticulo": "ART-000124",
+      "codigoProveedor": "PROV-545",
+      "codigoUnificador": "UNI-050123",
+      "tipoAplicacion": "AUTOMOTRIZ",
+      "marca": "FAG AUTOMOTRIZ",
+      "categorizacion": "TRANSMISION DE POTENCIA -> BANDA -> EN V",
+      "frecuencia": "NINGUNO",
+      "ecommerce": "0",
+      "bloqueadoVenta": "1",
+      "bloqueadoCompra": "1",
+      "especificacionObservacion": "CON ABS",
+      "fechaModificacion": "2026-09-01T10:12:24.000"
+    }
+  ]
+}

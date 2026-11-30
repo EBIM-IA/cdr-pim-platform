@@ -2,14 +2,19 @@ import { createHash } from 'node:crypto';
 
 import { Inject, Injectable } from '@nestjs/common';
 import {
+  AX_FRECUENCIAS,
+  AX_TIPOS_APLICACION,
+  type AxInboundSyncRequest,
   type AxSyncAcceptedResponse,
   type AxSyncBatchStatusResponse,
-  type AxSyncRequest,
+  axDateTimeWithOffset,
+  isAxSupplierRequest,
+  normalizeAxInboundProduct,
 } from '@cdr/contracts';
 import { NotFoundError, getCorrelationId, type Clock, type Logger, newUuid } from '@cdr/shared';
 
 import { CLOCK, LOGGER } from '../../../shared/tokens';
-import { canonicalJson, contractWarnings } from '../domain/ax-batch-reception';
+import { canonicalJson, summarizeContractWarnings } from '../domain/ax-batch-reception';
 import {
   AX_INBOX_REPOSITORY,
   type AxInboxReceipt,
@@ -25,27 +30,35 @@ export class ReceiveAxBatchUseCase {
     @Inject(LOGGER) private readonly logger: Logger,
   ) {}
 
-  async execute(batch: AxSyncRequest): Promise<AxSyncAcceptedResponse> {
+  async execute(batch: AxInboundSyncRequest): Promise<AxSyncAcceptedResponse> {
     const receivedAt = this.clock.now();
     const correlationId = getCorrelationId() ?? newUuid();
-    const requestHash = hashRequest(batch);
-    const warnings = contractWarnings(batch.productos);
+    const digest = createHash('sha256').update(canonicalJson(batch)).digest('hex');
+    const idLote = batch.idLote ?? `AX-AUTO-${digest}`;
+    const supplierFormat = isAxSupplierRequest(batch);
+    const products = batch.productos.map((item) => normalizeAxInboundProduct(item, supplierFormat));
+    const { warnings, warningRecordCount } = summarizeContractWarnings(products, {
+      tiposAplicacion: AX_TIPOS_APLICACION,
+      frecuencias: AX_FRECUENCIAS,
+    });
 
     const receipt = await this.inbox.receive({
       id: newUuid(),
       recordIds: batch.productos.map(() => newUuid()),
-      idLote: batch.idLote,
-      fechaEnvio: new Date(batch.fechaEnvio),
+      idLote,
+      fechaEnvio: new Date(axDateTimeWithOffset(batch.fechaEnvio)),
       sistemaOrigen: batch.sistemaOrigen ?? null,
       productos: batch.productos,
-      requestHash,
+      contractWarnings: warnings,
+      warningRecordCount,
+      requestHash: `sha256:${digest}`,
       receivedAt,
       correlationId,
     });
 
     if (warnings.length > 0) {
       this.logger.warn('AX batch stored with contract warnings', {
-        idLote: batch.idLote,
+        idLote,
         registrosRecibidos: batch.productos.length,
         warnings,
         integrationDirection: 'ax-to-pim',
@@ -86,8 +99,4 @@ function acceptedResponse(receipt: AxInboxReceipt, correlationId: string): AxSyn
     fechaRecepcion: receipt.receivedAt.toISOString(),
     correlationId,
   };
-}
-
-function hashRequest(batch: AxSyncRequest): string {
-  return `sha256:${createHash('sha256').update(canonicalJson(batch)).digest('hex')}`;
 }

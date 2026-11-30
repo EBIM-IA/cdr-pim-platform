@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { authCapabilitySchema } from './auth';
+import { axBatchIdSchema } from './ax-integration';
 import { searchReportSchema } from './search-report';
 import { integrationExecutionMonitorSchema, axInboxMonitorSchema } from './integration-monitor';
 
@@ -46,7 +47,7 @@ export const workspaceQuerySchema = z
   .object({
     report: reportFormatSchema.optional(),
     baselineId: z.string().uuid().optional(),
-    axBatchId: z.string().trim().min(1).max(200).optional(),
+    axBatchId: axBatchIdSchema.optional(),
     categoryId: z.string().uuid().optional(),
     from: z.string().date().optional(),
     to: z.string().date().optional(),
