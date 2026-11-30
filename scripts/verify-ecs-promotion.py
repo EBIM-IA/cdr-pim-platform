@@ -12,7 +12,8 @@ import os
 import re
 import subprocess
 import sys
-from typing import Any, Protocol
+import time
+from typing import Any, Callable, Protocol
 
 READ_OPERATIONS = frozenset({
     'describe-services', 'describe-task-definition', 'list-tasks', 'describe-tasks',
@@ -21,6 +22,18 @@ READ_OPERATIONS = frozenset({
 
 class VerificationError(Exception):
     """A fixed diagnostic safe to print without AWS response data."""
+
+
+class RolloutInProgress(VerificationError):
+    """The requested revision is the only deployment and is serving, but ECS has not yet
+    marked its rollout COMPLETED. `aws ecs wait services-stable` returns as soon as the
+    running count matches, a few seconds before ECS flips rolloutState, so this is the one
+    state worth waiting on. A rollback, a FAILED rollout or another revision never is."""
+
+# Bounded wait for RolloutInProgress (seconds). Long enough for the ECS rollout bake after
+# services-stable, short enough that a stuck deployment still fails the promotion.
+DEFAULT_ROLLOUT_WAIT_SECONDS = 300
+ROLLOUT_POLL_SECONDS = 10
 
 
 class ReadClient(Protocol):
@@ -85,7 +98,11 @@ def check_service(document: dict[str, Any], task_definition: str, service_name: 
     if not isinstance(deployments, list) or len(deployments) != 1 or not isinstance(deployments[0], dict):
         raise VerificationError('service must have exactly one completed deployment')
     primary = deployments[0]
-    if primary.get('status') != 'PRIMARY' or primary.get('rolloutState') != 'COMPLETED' or primary.get('taskDefinition') != task_definition:
+    if primary.get('status') != 'PRIMARY' or primary.get('taskDefinition') != task_definition:
+        raise VerificationError('requested deployment has not completed')
+    if primary.get('rolloutState') == 'IN_PROGRESS':
+        raise RolloutInProgress('requested deployment has not completed')
+    if primary.get('rolloutState') != 'COMPLETED':
         raise VerificationError('requested deployment has not completed')
     return desired
 
@@ -170,12 +187,27 @@ def check_tasks(document: dict[str, Any], requested: list[str], task_definition:
             raise VerificationError('a running task or main container is not healthy')
 
 
-def verify_promotion(client: ReadClient, environment: str, app: str, task_definition: str, image: str, version: str) -> int:
+def wait_for_service(client: ReadClient, cluster: str, service_name: str, task_definition: str,
+                     wait_seconds: float, sleep: Callable[[float], None], clock: Callable[[], float]) -> int:
+    deadline = clock() + max(wait_seconds, 0)
+    while True:
+        try:
+            return check_service(client.read('describe-services', '--cluster', cluster, '--services', service_name),
+                                 task_definition, service_name)
+        except RolloutInProgress:
+            remaining = deadline - clock()
+            if remaining <= 0:
+                raise
+            sleep(min(ROLLOUT_POLL_SECONDS, remaining))
+
+
+def verify_promotion(client: ReadClient, environment: str, app: str, task_definition: str, image: str, version: str,
+                     rollout_wait_seconds: float = 0, sleep: Callable[[float], None] = time.sleep,
+                     clock: Callable[[], float] = time.monotonic) -> int:
     validate_request(environment, app, task_definition, image, version)
     cluster = f'cdr-pim-{environment}'
     service_name = f'{cluster}-{app}'
-    desired = check_service(client.read('describe-services', '--cluster', cluster, '--services', service_name),
-                            task_definition, service_name)
+    desired = wait_for_service(client, cluster, service_name, task_definition, rollout_wait_seconds, sleep, clock)
     main_name, require_health = check_definition(client.read('describe-task-definition', '--task-definition', task_definition),
                                                 task_definition, image, version, app)
     tasks = running_task_arns(client, cluster, service_name, desired)
@@ -198,9 +230,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument('--task-definition', required=True)
     parser.add_argument('--image', required=True)
     parser.add_argument('--version', required=True)
+    parser.add_argument('--rollout-wait-seconds', type=int, default=DEFAULT_ROLLOUT_WAIT_SECONDS,
+                        help='How long to wait for an IN_PROGRESS rollout of the requested revision to complete.')
     args = parser.parse_args(argv)
     try:
-        count = verify_promotion(AwsReadClient(), args.environment, args.app, args.task_definition, args.image, args.version)
+        count = verify_promotion(AwsReadClient(), args.environment, args.app, args.task_definition, args.image, args.version,
+                                 rollout_wait_seconds=args.rollout_wait_seconds)
     except VerificationError as error:
         print(f'ECS promotion verification failed: {error}', file=sys.stderr)
         return 1
