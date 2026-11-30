@@ -134,6 +134,54 @@ class VerifyEcsPromotionTest(unittest.TestCase):
         data['service']['services'][0]['deployments'] *= 2
         self.rejects(data, 'exactly one')
 
+    def test_waits_for_an_in_progress_rollout_of_the_requested_revision(self) -> None:
+        # services-stable returns a few seconds before ECS marks the rollout COMPLETED.
+        data = fixtures()
+        client = FakeClient(data)
+        in_progress = copy.deepcopy(data['service'])
+        in_progress['services'][0]['deployments'][0]['rolloutState'] = 'IN_PROGRESS'
+        responses = [in_progress, in_progress]
+        original = client.read
+
+        def read(operation: str, *arguments: str) -> dict:
+            if operation == 'describe-services' and responses:
+                client.calls.append((operation, *arguments))
+                return copy.deepcopy(responses.pop(0))
+            return original(operation, *arguments)
+
+        client.read = read  # type: ignore[method-assign]
+        sleeps: list[float] = []
+        result = VERIFY.verify_promotion(client, **data['expected'], rollout_wait_seconds=60,
+                                         sleep=sleeps.append, clock=lambda: 0.0)
+        self.assertEqual(result, 2)
+        self.assertEqual(sleeps, [VERIFY.ROLLOUT_POLL_SECONDS] * 2)
+
+    def test_rollout_wait_is_bounded(self) -> None:
+        data = fixtures()
+        data['service']['services'][0]['deployments'][0]['rolloutState'] = 'IN_PROGRESS'
+        now = [0.0]
+
+        def sleep(seconds: float) -> None:
+            now[0] += seconds
+
+        with self.assertRaisesRegex(VERIFY.VerificationError, 'has not completed'):
+            VERIFY.verify_promotion(FakeClient(data), **data['expected'], rollout_wait_seconds=25,
+                                    sleep=sleep, clock=lambda: now[0])
+        self.assertEqual(now[0], 25)
+
+    def test_never_waits_on_a_rollback_or_failed_rollout(self) -> None:
+        rollback = fixtures()
+        rollback['service']['services'][0]['taskDefinition'] = rollback['expected']['task_definition'].replace(':7', ':6')
+        failed = fixtures()
+        failed['service']['services'][0]['deployments'][0]['rolloutState'] = 'FAILED'
+        for data, message in [(rollback, 'rolled back'), (failed, 'has not completed')]:
+            with self.subTest(message=message):
+                sleeps: list[float] = []
+                with self.assertRaisesRegex(VERIFY.VerificationError, message):
+                    VERIFY.verify_promotion(FakeClient(data), **data['expected'], rollout_wait_seconds=300,
+                                            sleep=sleeps.append, clock=lambda: 0.0)
+                self.assertEqual(sleeps, [])
+
     def test_rejects_digest_mismatch_in_definition_and_running_container(self) -> None:
         for target in ['definition', 'task']:
             with self.subTest(target=target):
