@@ -4,6 +4,8 @@ import type {
   AdminCatalogCategoryDto,
   AuthenticatedActorDto,
   AuthCapability,
+  AxInboxMonitorDto,
+  AxProduct,
   CatalogWorkbookProductDto,
   WorkspaceDto,
 } from '@cdr/contracts';
@@ -305,6 +307,42 @@ function ExternalSources({ workspace }: { workspace: WorkspaceDto }) {
   );
 }
 
+const axProductColumns = [
+  ['codigoArticulo', 'Código artículo'],
+  ['codigoProveedor', 'Código proveedor'],
+  ['codigoUnificador', 'Código unificador'],
+  ['codigoLinea', 'Código de línea'],
+  ['categoriaNivel1', 'Categoría principal'],
+  ['categoriaNivel2', 'Categoría segundo nivel'],
+  ['categoriaNivel3', 'Categoría tercer nivel'],
+  ['tipoAplicacion', 'Tipo de aplicación'],
+  ['marca', 'Marca'],
+  ['frecuencia', 'Frecuencia'],
+  ['ecommerce', 'Ecommerce'],
+  ['bloqueadoVenta', 'Bloqueado venta'],
+  ['bloqueadoCompra', 'Bloqueado compra'],
+  ['especificacionTecnica', 'Especificación técnica'],
+  ['descripcion', 'Descripción'],
+  ['fechaModificacion', 'Modificación AX'],
+] as const satisfies readonly (readonly [keyof AxProduct, string])[];
+
+function axProductCell(row: AxInboxMonitorDto['records'][number], field: keyof AxProduct) {
+  if (field === 'codigoArticulo') return row.itemCode;
+  if (field === 'codigoProveedor') return row.supplierCode;
+  if (field === 'fechaModificacion' && row.payload[field] === undefined) {
+    return row.sourceModifiedAt ?? undefined;
+  }
+  return row.payload[field];
+}
+
+function formatAxProductCell(row: AxInboxMonitorDto['records'][number], field: keyof AxProduct) {
+  const value = axProductCell(row, field);
+  if (value === undefined) return '—';
+  if (value === null) return 'Sin dato';
+  if (typeof value === 'boolean') return value ? 'Sí' : 'No';
+  return field === 'fechaModificacion' ? formatWorkspaceDateTime(value) : value;
+}
+
 export function IntegrationsReferenceView({
   workspace,
   view,
@@ -344,7 +382,7 @@ export function IntegrationsReferenceView({
     setError('');
     setBusy(true);
     try {
-      const rows: NonNullable<WorkspaceDto['axInbox']>['records'] = [];
+      const rows: AxInboxMonitorDto['records'] = [];
       for (let page = 1; rows.length < batch.recordCount; page += 1) {
         const data = await fetchWorkspace('integrations', undefined, {
           axBatchId: batch.externalId,
@@ -357,12 +395,16 @@ export function IntegrationsReferenceView({
       }
       downloadCsv(
         {
-          headers: ['Fila', 'Código artículo', 'Código proveedor', 'Fecha AX', 'Estado'],
+          headers: [
+            'Fila',
+            ...axProductColumns.map(([field, label]) =>
+              field === 'fechaModificacion' ? 'Fecha AX' : label,
+            ),
+            'Estado',
+          ],
           rows: rows.map((row) => [
             row.rowNumber,
-            row.itemCode,
-            row.supplierCode,
-            row.sourceModifiedAt ?? '',
+            ...axProductColumns.map(([field]) => axProductCell(row, field)),
             'Recibido; pendiente de aplicación',
           ]),
         },
@@ -468,29 +510,52 @@ export function IntegrationsReferenceView({
             : 'Selecciona un lote recibido para consultar su cabecera y sus registros.'}
         </p>
       </Panel>
+      {batch ? (
+        <Panel title="Advertencias de contrato">
+          <p className="text-sm text-muted-foreground">
+            {batch.warningRecordCount} registros con advertencias
+          </p>
+          {batch.contractWarnings.length ? (
+            <ul className="mt-3 divide-y text-xs">
+              {batch.contractWarnings.map((warning) => (
+                <li key={warning.code} className="space-y-1 py-2">
+                  <p className="break-all font-medium">{warning.code}</p>
+                  <p className="text-muted-foreground">
+                    Filas {warning.productIndexes.map((index) => index + 1).join(', ')}
+                    {warning.count > warning.productIndexes.length
+                      ? ` y ${warning.count - warning.productIndexes.length} más`
+                      : ''}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </Panel>
+      ) : null}
       <Panel title="Registros recibidos">
         <div className="overflow-auto">
-          <table className="w-full min-w-[620px] text-left text-xs">
+          <table
+            aria-label="Registros recibidos de AX"
+            className="w-full min-w-[1600px] text-left text-xs"
+          >
             <thead className="border-b bg-slate-50">
               <tr>
-                {['Fila', 'Código artículo', 'Código proveedor', 'Modificación AX', 'Estado'].map(
-                  (label) => (
-                    <th key={label} className="p-3">
-                      {label}
-                    </th>
-                  ),
-                )}
+                {['Fila', ...axProductColumns.map(([, label]) => label), 'Estado'].map((label) => (
+                  <th key={label} className="p-3">
+                    {label}
+                  </th>
+                ))}
               </tr>
             </thead>
             <tbody>
               {inbox?.records.map((row) => (
                 <tr key={row.id} className="border-b">
                   <td className="p-3">{row.rowNumber}</td>
-                  <td className="p-3">{row.itemCode}</td>
-                  <td className="p-3">{row.supplierCode}</td>
-                  <td className="p-3">
-                    {row.sourceModifiedAt ? formatWorkspaceDateTime(row.sourceModifiedAt) : '—'}
-                  </td>
+                  {axProductColumns.map(([field]) => (
+                    <td key={field} className="max-w-xs p-3 align-top [overflow-wrap:anywhere]">
+                      {formatAxProductCell(row, field)}
+                    </td>
+                  ))}
                   <td className="p-3">Recibido · pendiente de aplicación</td>
                 </tr>
               ))}

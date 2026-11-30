@@ -10,6 +10,7 @@ const data: IntegrationExecutionMonitorDto = {
   summary: {
     axBatches: 1,
     axRecords: 10,
+    axWarningRecords: 6,
     importsProcessing: 0,
     importsFailed: 1,
     importsConfirmed: 0,
@@ -53,6 +54,9 @@ afterEach(cleanup);
 describe('IntegrationExecutionMonitor', () => {
   it('filters persisted runs and exports precisely the filtered rows', () => {
     render(<IntegrationExecutionMonitor data={data} axBatchIds={{ 'ax-id': 'LOTE AX/2' }} />);
+    expect(
+      screen.getByText('Registros con advertencias de contrato').parentElement,
+    ).toHaveTextContent('6');
     fireEvent.change(screen.getByLabelText('Integración'), { target: { value: 'import' } });
     expect(screen.queryByText('Recepción PUSH')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Exportar ejecuciones visibles (CSV)' }));

@@ -204,6 +204,110 @@ describe('Reference operations layouts', () => {
     expect(screen.getByText('Requiere mapeo y reglas aprobadas')).toBeVisible();
     expect(screen.getByText('Receptor PUSH durable')).toBeVisible();
   });
+  it('shows persisted AX warnings and exports all contract fields from the batch', async () => {
+    const batch = {
+      id: '10000000-0000-4000-8000-000000000001',
+      externalId: 'AX-001',
+      sentAt: '2026-11-30T15:00:00Z',
+      receivedAt: '2026-11-30T15:00:01Z',
+      sourceSystem: 'AX',
+      correlationId: 'test-ax',
+      status: 'received' as const,
+      recordCount: 1,
+    };
+    const liveWorkspace: WorkspaceDto = {
+      ...workspace,
+      slug: 'integrations',
+      axInbox: {
+        totalBatches: 1,
+        totalRecords: 1,
+        recentBatches: [batch],
+        selectedBatch: {
+          ...batch,
+          warningRecordCount: 1,
+          contractWarnings: [{ code: 'AX_FRECUENCIA_MISSING', count: 1, productIndexes: [0] }],
+        },
+        records: [
+          {
+            id: '10000000-0000-4000-8000-000000000002',
+            rowNumber: 1,
+            itemCode: '00001',
+            supplierCode: null,
+            sourceModifiedAt: '2026-11-30T15:00:00Z',
+            payload: {
+              codigoLinea: 'ROD-001',
+              categoriaNivel1: 'AUTOMOTRIZ',
+              ecommerce: false,
+              bloqueadoCompra: true,
+              especificacionTecnica: 'Sellado en ambos lados',
+              fechaModificacion: '2026-11-30T10:00:00-05:00',
+            },
+          },
+        ],
+        page: 1,
+        pageSize: 100,
+        catalogApplicationEnabled: false,
+      },
+    };
+    mocks.fetch.mockResolvedValueOnce({ ok: true, json: async () => liveWorkspace });
+    render(<IntegrationsReferenceView workspace={liveWorkspace} view="batches" />);
+    expect(screen.getByText('AX_FRECUENCIA_MISSING')).toBeVisible();
+    expect(screen.getByText('Filas 1')).toBeVisible();
+    const records = within(screen.getByRole('table', { name: 'Registros recibidos de AX' }));
+    expect(records.getByRole('cell', { name: 'Sellado en ambos lados' })).toBeVisible();
+    expect(records.getByRole('cell', { name: 'No' })).toBeVisible();
+    expect(records.getByRole('cell', { name: 'Sin dato' })).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Descargar registros CSV' }));
+    await waitFor(() =>
+      expect(mocks.downloadCsv).toHaveBeenCalledWith(
+        {
+          headers: [
+            'Fila',
+            'Código artículo',
+            'Código proveedor',
+            'Código unificador',
+            'Código de línea',
+            'Categoría principal',
+            'Categoría segundo nivel',
+            'Categoría tercer nivel',
+            'Tipo de aplicación',
+            'Marca',
+            'Frecuencia',
+            'Ecommerce',
+            'Bloqueado venta',
+            'Bloqueado compra',
+            'Especificación técnica',
+            'Descripción',
+            'Fecha AX',
+            'Estado',
+          ],
+          rows: [
+            [
+              1,
+              '00001',
+              null,
+              undefined,
+              'ROD-001',
+              'AUTOMOTRIZ',
+              undefined,
+              undefined,
+              undefined,
+              undefined,
+              undefined,
+              false,
+              undefined,
+              true,
+              'Sellado en ambos lados',
+              undefined,
+              '2026-11-30T10:00:00-05:00',
+              'Recibido; pendiente de aplicación',
+            ],
+          ],
+        },
+        'AX_AX-001',
+      ),
+    );
+  });
   it('describes unconnected providers without offering an execution or retry', () => {
     render(
       <IntegrationsReferenceView

@@ -3,8 +3,15 @@ import path from 'node:path';
 
 import {
   API_PREFIX,
+  AX_MAX_BODY_BYTES,
+  AX_MAX_PRODUCTS,
   AX_SYNC_PATH,
+  type AxSupplierSyncRequest,
+  type AxSyncRequest,
   apiErrorSchema,
+  axBatchIdSchema,
+  axInboundSyncRequestSchema,
+  axSupplierSyncRequestSchema,
   axSyncAcceptedResponseSchema,
   axSyncBatchStatusResponseSchema,
   axSyncRequestSchema,
@@ -18,10 +25,12 @@ import { openApiSchema } from '../../src/shared/http/openapi';
  * stays disabled in QAS). It is GENERATED from the same Zod schemas the API validates with;
  * this test fails when the committed file drifts from them.
  *
- *   UPDATE_AX_OPENAPI=1 pnpm --filter @cdr/api test -- ax-openapi-artifact
+ *   UPDATE_AX_OPENAPI=1 pnpm --filter @cdr/api exec vitest run --config vitest.config.ts ax-openapi-artifact
  *   pnpm exec prettier --write docs/integrations/ax/openapi-ax-v1.json
  */
 const ARTIFACT = path.resolve(process.cwd(), '../../docs/integrations/ax/openapi-ax-v1.json');
+const EXAMPLE = path.join(path.dirname(ARTIFACT), 'CDR_PIM_AX_v1.2_ejemplo_lote.json');
+const SUPPLIER_EXAMPLE = path.join(path.dirname(ARTIFACT), 'CDR_PIM_AX_sismetic_ejemplo_lote.json');
 
 const minimal = {
   idLote: 'AX-20260928-000001',
@@ -65,14 +74,17 @@ const errorResponse = (description: string, examples: Record<string, unknown>) =
   },
 });
 
-export function buildAxOpenApiDocument(): Record<string, unknown> {
+function buildAxOpenApiDocument(
+  example: AxSyncRequest,
+  supplierExample: AxSupplierSyncRequest,
+): Record<string, unknown> {
   return {
     openapi: '3.0.3',
     info: {
       title: 'CDR PIM — Integración Sismetic / Dynamics AX (QAS)',
-      version: '1.1.0-qas-inbound',
+      version: '1.2.0-qas-inbound',
       description: [
-        'Contrato AX → PIM v1.1. La dirección confirmada es de una sola vía:',
+        'Contrato AX → PIM v1.2. La dirección confirmada es de una sola vía:',
         'AX envía la información y el PIM la recibe.',
         '',
         'El lote y cada producto se validan y se guardan en un buzón persistente antes del 202.',
@@ -80,8 +92,13 @@ export function buildAxOpenApiDocument(): Record<string, unknown> {
         'estado=RECIBIDO significa que la información quedó guardada en el PIM, todavía sin',
         'aplicar reglas de actualización al catálogo maestro.',
         '',
-        'Límite técnico del body: 100 KB (límite por defecto del parser JSON de la API). No es',
-        'el límite contractual P-02, aún pendiente.',
+        `Se admiten de 1 a ${AX_MAX_PRODUCTS} productos, con un máximo de ${AX_MAX_BODY_BYTES / 1024} KiB por solicitud.`,
+        'Cada codigoArticulo debe ser único dentro del lote. El transporte acepta lotes v1.1',
+        'y registra advertencias por los campos de negocio que falten.',
+        '',
+        'Se admite el formato Sismetic con categorizacion, especificacionObservacion e indicadores',
+        '"0"/"1". En ese formato las fechas sin zona se interpretan como UTC-05:00, se requiere',
+        'fechaModificacion y el PIM genera un idLote estable cuando el emisor lo omite.',
         '',
         'La conectividad final de AX será Site-to-Site VPN + ALB interno. Este host público no es',
         'la ruta de producción. Un servidor AX sin salida a Internet no puede alcanzarlo.',
@@ -110,51 +127,14 @@ export function buildAxOpenApiDocument(): Record<string, unknown> {
               'application/json': {
                 schema: { $ref: '#/components/schemas/AxSyncRequest' },
                 examples: {
-                  loteMinimo: { summary: 'Lote mínimo (1 producto)', value: minimal },
-                  dosProductos: {
-                    summary: 'Lote de 2 productos con fechaModificacion',
-                    value: {
-                      ...minimal,
-                      idLote: 'AX-20260928-000002',
-                      productos: [
-                        {
-                          ...minimal.productos[0],
-                          codigoUnificador: 'UNI-6205',
-                          fechaModificacion: '2026-09-28T15:00:00Z',
-                        },
-                        {
-                          codigoArticulo: '000456',
-                          codigoProveedor: 'PRV-002',
-                          codigoLinea: 'SELLOS',
-                          tipoAplicacion: 'INDUSTRIAL',
-                          marca: 'NTN',
-                          fechaModificacion: '2026-09-28T10:00:00-05:00',
-                        },
-                      ],
-                    },
+                  loteV11: { summary: 'Lote v1.1 (compatibilidad)', value: minimal },
+                  loteV12: {
+                    summary: 'Lote ilustrativo v1.2 con los 16 campos',
+                    value: example,
                   },
-                  ceroIzquierda: {
-                    summary: 'codigoArticulo con ceros a la izquierda (se conserva literal)',
-                    value: {
-                      ...minimal,
-                      idLote: 'AX-20260928-000003',
-                      productos: [{ ...minimal.productos[0], codigoArticulo: '0000789' }],
-                    },
-                  },
-                  sinTipoAplicacionNiMarca: {
-                    summary:
-                      'tipoAplicacion y marca ausentes (aceptado temporalmente con warning, P-05)',
-                    value: {
-                      ...minimal,
-                      idLote: 'AX-20260928-000004',
-                      productos: [
-                        {
-                          codigoArticulo: '000123',
-                          codigoProveedor: 'PRV-001',
-                          codigoLinea: 'RODAMIENTOS',
-                        },
-                      ],
-                    },
+                  loteSismetic: {
+                    summary: 'Lote del formato Sismetic con fechas locales e idLote automático',
+                    value: supplierExample,
                   },
                 },
               },
@@ -191,7 +171,7 @@ export function buildAxOpenApiDocument(): Record<string, unknown> {
                   issues: [
                     {
                       path: 'productos.0.codigoArticulo',
-                      message: 'Expected string, received number',
+                      message: 'Invalid input: expected string, received number',
                     },
                   ],
                 }),
@@ -218,9 +198,9 @@ export function buildAxOpenApiDocument(): Record<string, unknown> {
                 ),
               },
             ),
-            '413': errorResponse('El body supera el límite técnico actual (100 KB).', {
+            '413': errorResponse(`El JSON supera el límite de ${AX_MAX_BODY_BYTES / 1024} KiB.`, {
               demasiadoGrande: error('PAYLOAD_TOO_LARGE', 'Request body exceeds the size limit', {
-                limitBytes: 102400,
+                limitBytes: AX_MAX_BODY_BYTES,
               }),
             }),
             '429': errorResponse(
@@ -251,7 +231,7 @@ export function buildAxOpenApiDocument(): Record<string, unknown> {
               name: 'idLote',
               in: 'path',
               required: true,
-              schema: { type: 'string', minLength: 1, maxLength: 128 },
+              schema: openApiSchema(axBatchIdSchema),
             },
           ],
           responses: {
@@ -309,7 +289,7 @@ export function buildAxOpenApiDocument(): Record<string, unknown> {
         },
       },
       schemas: {
-        AxSyncRequest: openApiSchema(axSyncRequestSchema),
+        AxSyncRequest: openApiSchema(axInboundSyncRequestSchema),
         AxSyncAcceptedResponse: openApiSchema(axSyncAcceptedResponseSchema),
         AxSyncBatchStatusResponse: openApiSchema(axSyncBatchStatusResponseSchema),
         ApiError: openApiSchema(apiErrorSchema),
@@ -320,7 +300,13 @@ export function buildAxOpenApiDocument(): Record<string, unknown> {
 
 describe('AX OpenAPI artifact', () => {
   it('matches the schemas the API validates with', async () => {
-    const generated = buildAxOpenApiDocument();
+    const example: unknown = JSON.parse(await readFile(EXAMPLE, 'utf8'));
+    const parsed = axSyncRequestSchema.parse(example);
+    expect(parsed).toEqual(example);
+    const supplierExample: unknown = JSON.parse(await readFile(SUPPLIER_EXAMPLE, 'utf8'));
+    const parsedSupplier = axSupplierSyncRequestSchema.parse(supplierExample);
+    expect(parsedSupplier).toEqual(supplierExample);
+    const generated = buildAxOpenApiDocument(parsed, parsedSupplier);
     if (process.env.UPDATE_AX_OPENAPI === '1') {
       await writeFile(ARTIFACT, `${JSON.stringify(generated, null, 2)}\n`);
     }

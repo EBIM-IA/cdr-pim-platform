@@ -90,6 +90,11 @@ describe('ReceiveAxBatchUseCase', () => {
       idLote: batch.idLote,
       productos: batch.productos,
       requestHash: expect.stringMatching(/^sha256:[0-9a-f]{64}$/),
+      warningRecordCount: 2,
+      contractWarnings: expect.arrayContaining([
+        { code: 'AX_ECOMMERCE_MISSING', count: 2, productIndexes: [0, 1] },
+        { code: 'AX_ESPECIFICACION_TECNICA_MISSING', count: 2, productIndexes: [0, 1] },
+      ]),
     });
   });
 
@@ -114,15 +119,32 @@ describe('ReceiveAxBatchUseCase', () => {
     ).rejects.toBeInstanceOf(ConflictError);
   });
 
+  it('conflicts if a retry replaces an absent key with explicit null', async () => {
+    const inbox = new MemoryInbox();
+    const useCase = new ReceiveAxBatchUseCase(inbox, clock, recordingLogger([]));
+    await execute(useCase);
+    await expect(
+      execute(useCase, {
+        ...batch,
+        productos: [{ ...batch.productos[0]!, especificacionTecnica: null }, batch.productos[1]!],
+      }),
+    ).rejects.toBeInstanceOf(ConflictError);
+    expect(inbox.received).toHaveLength(1);
+  });
+
   it('logs warnings without product values', async () => {
     const entries: LogEntry[] = [];
     await execute(new ReceiveAxBatchUseCase(new MemoryInbox(), clock, recordingLogger(entries)));
     expect(entries.find((entry) => entry.level === 'warn')?.meta).toMatchObject({
       idLote: batch.idLote,
-      warnings: [
-        { code: 'AX_TIPO_APLICACION_MISSING', count: 1, productIndexes: [1] },
-        { code: 'AX_MARCA_MISSING', count: 1, productIndexes: [1] },
-      ],
+      warnings: expect.arrayContaining([
+        expect.objectContaining({
+          code: 'AX_TIPO_APLICACION_MISSING',
+          count: 1,
+          productIndexes: [1],
+        }),
+        expect.objectContaining({ code: 'AX_MARCA_MISSING', count: 1, productIndexes: [1] }),
+      ]),
     });
     const logged = JSON.stringify(entries);
     for (const value of ['000123', '000456', 'PRV-SECRETO-1', 'RODAMIENTOS', 'SKF']) {

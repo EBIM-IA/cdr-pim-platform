@@ -1,6 +1,8 @@
+import { axInboxMonitorSchema } from '@cdr/contracts';
 import { newUuid, NotFoundError } from '@cdr/shared';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { PostgresAxInboxReadModel } from '../../src/modules/workspaces/infrastructure/postgres-ax-inbox-read-model';
+import { PostgresIntegrationMonitorReadModel } from '../../src/modules/workspaces/infrastructure/postgres-integration-monitor-read-model';
 import { PostgresReportSettingsAdapter } from '../../src/modules/workspaces/infrastructure/postgres-report-settings.adapter';
 import { PostgresReportsReadModel } from '../../src/modules/workspaces/infrastructure/postgres-reports-read-model';
 import { PostgresSearchTelemetryAdapter } from '../../src/modules/catalog-schema/infrastructure/persistence/postgres-search-telemetry.adapter';
@@ -171,19 +173,79 @@ describe('Durable reporting and AX reception monitor', () => {
   });
   it('shows real inbox batches and paginated records without claiming they were processed', async () => {
     const batchId = newUuid();
-    await database.sql`INSERT INTO ax_inbound_batches(id,external_batch_id,sent_at,source_system,request_hash,status,record_count,correlation_id,received_at) VALUES (${batchId}::uuid,'AX-001','2026-11-01T12:00:00Z','AX',${'sha256:' + 'a'.repeat(64)},'received',2,'correlation','2026-11-01T12:01:00Z')`;
-    for (const row of [1, 2])
-      await database.sql`INSERT INTO ax_inbound_records(id,batch_id,row_number,item_code,supplier_code,payload) VALUES (${newUuid()}::uuid,${batchId}::uuid,${row},${`SKU-${row}`},'PRV','{}'::jsonb)`;
+    const contractWarnings = [
+      { code: 'AX_MARCA_MISSING', count: 1, productIndexes: [1] },
+      { code: 'AX_FRECUENCIA_INVALID', count: 1, productIndexes: [1] },
+    ];
+    const historicalPayload = {
+      codigoArticulo: 'SKU-1',
+      codigoProveedor: 'PRV',
+      codigoLinea: 'ROD-001',
+      categoriaNivel3: 'RUEDA',
+    };
+    const providerPayload = {
+      codigoArticulo: 'SKU-2',
+      categorizacion: 'AUTOMOTRIZ -> RODAMIENTO -> RUEDA',
+      frecuencia: 'NINGUNO',
+      ecommerce: '0',
+      bloqueadoCompra: '1',
+      especificacionObservacion: 'SELLADO',
+      fechaModificacion: '2026-11-01T06:30:00.000',
+    };
+    await database.sql`
+      INSERT INTO ax_inbound_batches(
+        id, external_batch_id, sent_at, source_system, request_hash, status, record_count,
+        correlation_id, received_at, contract_warnings, warning_record_count
+      ) VALUES (
+        ${batchId}::uuid, 'AX-001', '2026-11-01T12:00:00Z', 'AX', ${'sha256:' + 'a'.repeat(64)},
+        'received', 2, 'correlation', '2026-11-01T12:01:00Z', ${JSON.stringify(contractWarnings)}::jsonb, 1
+      )
+    `;
+    await database.sql`
+      INSERT INTO ax_inbound_records(id,batch_id,row_number,item_code,supplier_code,payload)
+      VALUES
+        (${newUuid()}::uuid,${batchId}::uuid,1,'SKU-1','PRV',${JSON.stringify(historicalPayload)}::jsonb),
+        (${newUuid()}::uuid,${batchId}::uuid,2,'SKU-2',NULL,${JSON.stringify(providerPayload)}::jsonb)
+    `;
     const monitor = new PostgresAxInboxReadModel(database.sql);
-    const detail = await monitor.read({ axBatchId: 'AX-001', page: 2, pageSize: 1 });
+    const detail = axInboxMonitorSchema.parse(
+      await monitor.read({ axBatchId: 'AX-001', page: 2, pageSize: 1 }),
+    );
     expect(detail).toMatchObject({
       totalBatches: 1,
       totalRecords: 2,
       catalogApplicationEnabled: false,
-      selectedBatch: { externalId: 'AX-001', status: 'received' },
+      selectedBatch: {
+        externalId: 'AX-001',
+        status: 'received',
+        contractWarnings,
+        warningRecordCount: 1,
+      },
     });
     expect(detail.records).toHaveLength(1);
-    expect(detail.records[0]?.rowNumber).toBe(2);
+    expect(detail.records[0]).toMatchObject({
+      rowNumber: 2,
+      supplierCode: null,
+      payload: {
+        codigoArticulo: 'SKU-2',
+        categoriaNivel1: 'AUTOMOTRIZ',
+        categoriaNivel2: 'RODAMIENTO',
+        categoriaNivel3: 'RUEDA',
+        frecuencia: 'NINGUNO',
+        ecommerce: false,
+        bloqueadoCompra: true,
+        especificacionTecnica: 'SELLADO',
+        fechaModificacion: '2026-11-01T06:30:00.000-05:00',
+      },
+    });
+    expect(detail.records[0]?.payload).not.toHaveProperty('categorizacion');
+    const historical = await monitor.read({ axBatchId: 'AX-001', page: 1, pageSize: 1 });
+    expect(historical.records[0]).toMatchObject({
+      supplierCode: 'PRV',
+      payload: historicalPayload,
+    });
+    const executionMonitor = await new PostgresIntegrationMonitorReadModel(database.sql).read();
+    expect(executionMonitor.summary).toMatchObject({ axRecords: 2, axWarningRecords: 1 });
     await expect(monitor.read({ axBatchId: 'missing' })).rejects.toBeInstanceOf(NotFoundError);
   });
 });

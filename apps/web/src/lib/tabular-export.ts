@@ -12,7 +12,9 @@ function csvCell(value: TabularCell): string {
   const raw = value === null || value === undefined ? '' : String(value);
   const firstVisibleCharacter = raw.trimStart().charAt(0);
   const text =
-    typeof value === 'string' && '=+@-'.includes(firstVisibleCharacter) ? `'${raw}` : raw;
+    typeof value === 'string' && firstVisibleCharacter && '=+@-'.includes(firstVisibleCharacter)
+      ? `'${raw}`
+      : raw;
   return `"${text.replaceAll('"', '""')}"`;
 }
 

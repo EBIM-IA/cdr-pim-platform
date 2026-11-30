@@ -42,10 +42,11 @@ export function IntegrationExecutionMonitor({
   );
   return (
     <div className="space-y-4">
-      <div className="grid gap-3 sm:grid-cols-3 xl:grid-cols-5">
+      <div className="grid gap-3 sm:grid-cols-3 xl:grid-cols-6">
         {[
           ['Lotes AX recibidos', data.summary.axBatches],
           ['Registros AX recibidos', data.summary.axRecords],
+          ['Registros con advertencias de contrato', data.summary.axWarningRecords],
           ['Importaciones en curso', data.summary.importsProcessing],
           ['Importaciones fallidas', data.summary.importsFailed],
           ['Filas importadas confirmadas', data.summary.importRowsApplied],

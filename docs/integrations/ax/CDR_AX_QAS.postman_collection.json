@@ -1,8 +1,8 @@
 {
   "info": {
-    "name": "CDR PIM — AX Integration (QAS Inbound)",
+    "name": "CDR PIM — Integración Dynamics AX (QAS)",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
-    "description": "Guía operativa v1.2 para el contrato Sismetic / Dynamics AX → CDR PIM API v1.1. AX envía y el PIM recibe. El lote queda guardado antes del 202; reintentos idénticos son idempotentes y existe consulta de estado. La aplicación al catálogo maestro se mantiene separada hasta aprobar el mapeo.\n\nConfigure la variable accessToken con el token entregado por canal seguro. NUNCA guarde el token real en la colección exportada ni lo comparta por correo o chat."
+    "description": "Recepción AX → CDR PIM en formatos Sismetic y AX v1.2, con compatibilidad v1.1. El POST devuelve 202 tras guardar el lote en el buzón. Consulte el estado con el idLote del recibo.\n\nConfigure accessToken con el token de QAS entregado por canal seguro y manténgalo como valor local de Postman."
   },
   "auth": {
     "type": "bearer",
@@ -51,11 +51,23 @@
     {
       "key": "idempotencyReceivedAt",
       "value": ""
+    },
+    {
+      "key": "sismeticSku",
+      "value": ""
+    },
+    {
+      "key": "sismeticBatchId",
+      "value": ""
+    },
+    {
+      "key": "sismeticReceivedAt",
+      "value": ""
     }
   ],
   "item": [
     {
-      "name": "Valid batch (2 productos, X-Correlation-Id)",
+      "name": "Lote v1.2 completo (2 productos, X-Correlation-Id)",
       "event": [
         {
           "listen": "test",
@@ -67,7 +79,8 @@
               "pm.test('estado RECIBIDO', () => pm.expect(pm.response.json().estado).to.eql('RECIBIDO'));",
               "pm.test('AX inbound header', () => pm.expect(pm.response.headers.get('X-CDR-AX-Inbound')).to.eql('true'));",
               "pm.collectionVariables.set('lastBatchId', pm.response.json().idLote);",
-              "pm.test('correlationId propagado', () => pm.expect(pm.response.json().correlationId).to.eql('sismetic-postman-0001'));"
+              "pm.test('correlationId propagado', () => pm.expect(pm.response.json().correlationId).to.eql('sismetic-postman-0001'));",
+              "pm.test('registrosRecibidos', () => pm.expect(pm.response.json().registrosRecibidos).to.eql(2));"
             ]
           }
         }
@@ -90,7 +103,7 @@
         ],
         "body": {
           "mode": "raw",
-          "raw": "{\n  \"idLote\": \"AX-QAS-{{$guid}}-VALID\",\n  \"fechaEnvio\": \"{{fechaEnvio}}\",\n  \"sistemaOrigen\": \"SISMETIC_AX\",\n  \"productos\": [\n    {\n      \"codigoArticulo\": \"000123\",\n      \"codigoProveedor\": \"PRV-001\",\n      \"codigoUnificador\": \"UNI-6205\",\n      \"codigoLinea\": \"RODAMIENTOS\",\n      \"tipoAplicacion\": \"AUTOMOTRIZ\",\n      \"marca\": \"SKF\",\n      \"fechaModificacion\": \"{{fechaEnvio}}\"\n    },\n    {\n      \"codigoArticulo\": \"000456\",\n      \"codigoProveedor\": \"PRV-002\",\n      \"codigoLinea\": \"SELLOS\",\n      \"tipoAplicacion\": \"INDUSTRIAL\",\n      \"marca\": \"NTN\",\n      \"fechaModificacion\": \"{{fechaEnvio}}\"\n    }\n  ]\n}",
+          "raw": "{\n  \"idLote\": \"AX-QAS-{{$guid}}-V12\",\n  \"fechaEnvio\": \"{{fechaEnvio}}\",\n  \"sistemaOrigen\": \"SISMETIC_AX\",\n  \"productos\": [\n    {\n      \"codigoArticulo\": \"000123\",\n      \"codigoProveedor\": \"PRV-001\",\n      \"codigoUnificador\": \"UNI-6205\",\n      \"codigoLinea\": \"CAT-EJEMPLO-001\",\n      \"categoriaNivel1\": \"TRANSMISIÓN\",\n      \"categoriaNivel2\": \"RODAMIENTOS\",\n      \"categoriaNivel3\": \"RODAMIENTO RÍGIDO DE BOLAS\",\n      \"tipoAplicacion\": \"AUTOMOTRIZ E INDUSTRIAL\",\n      \"marca\": \"SKF\",\n      \"frecuencia\": \"X\",\n      \"ecommerce\": true,\n      \"bloqueadoVenta\": false,\n      \"bloqueadoCompra\": false,\n      \"especificacionTecnica\": \"Rodamiento sellado en ambos lados.\",\n      \"descripcion\": \"Rodamiento rígido de bolas 6205\",\n      \"fechaModificacion\": \"{{fechaEnvio}}\"\n    },\n    {\n      \"codigoArticulo\": \"000456\",\n      \"codigoProveedor\": \"PRV-002\",\n      \"codigoUnificador\": null,\n      \"codigoLinea\": \"CAT-EJEMPLO-002\",\n      \"categoriaNivel1\": \"TRANSMISIÓN\",\n      \"categoriaNivel2\": \"RODAMIENTOS\",\n      \"categoriaNivel3\": \"RODAMIENTO DE RODILLOS CÓNICOS\",\n      \"tipoAplicacion\": \"INDUSTRIAL\",\n      \"marca\": \"NTN\",\n      \"frecuencia\": null,\n      \"ecommerce\": false,\n      \"bloqueadoVenta\": true,\n      \"bloqueadoCompra\": false,\n      \"especificacionTecnica\": null,\n      \"descripcion\": null,\n      \"fechaModificacion\": \"{{fechaEnvio}}\"\n    }\n  ]\n}",
           "options": {
             "raw": {
               "language": "json"
@@ -102,7 +115,7 @@
           "host": ["{{baseUrl}}"],
           "path": ["api", "v1", "productos", "sincronizar"]
         },
-        "description": "Lote válido de 2 productos con un X-Correlation-Id propio. Esperado 202 RECIBIDO; la respuesta devuelve el mismo correlationId.",
+        "description": "Dos productos ilustrativos con los 16 campos de v1.2. Esperado 202 RECIBIDO con el mismo correlationId de la solicitud.",
         "auth": {
           "type": "bearer",
           "bearer": [
@@ -116,7 +129,7 @@
       }
     },
     {
-      "name": "Minimal product",
+      "name": "Lote v1.1 compatible (campos mínimos)",
       "event": [
         {
           "listen": "test",
@@ -157,7 +170,7 @@
           "host": ["{{baseUrl}}"],
           "path": ["api", "v1", "productos", "sincronizar"]
         },
-        "description": "Lote mínimo: un producto con solo los campos obligatorios. tipoAplicacion y marca ausentes se aceptan TEMPORALMENTE (P-05) y generan un warning en logs.",
+        "description": "Producto con los tres códigos obligatorios del transporte. Esperado 202 RECIBIDO con advertencias de contrato en el monitor.",
         "auth": {
           "type": "bearer",
           "bearer": [
@@ -169,6 +182,234 @@
           ]
         }
       }
+    },
+    {
+      "name": "Formato Sismetic",
+      "description": "Ejecute en orden. La primera solicitud guarda el identificador devuelto para consultar y comprueba los campos del ejemplo de Sismetic.",
+      "item": [
+        {
+          "name": "1. Enviar lote sin idLote",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('sismeticSku', pm.variables.replaceIn('{{$guid}}'));",
+                  "pm.collectionVariables.unset('sismeticBatchId');",
+                  "pm.collectionVariables.unset('sismeticReceivedAt');"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 202', () => pm.response.to.have.status(202));",
+                  "const receipt = pm.response.json();",
+                  "pm.test('estado RECIBIDO', () => pm.expect(receipt.estado).to.eql('RECIBIDO'));",
+                  "pm.test('dos productos recibidos', () => pm.expect(receipt.registrosRecibidos).to.eql(2));",
+                  "pm.test('idLote autogenerado', () => pm.expect(receipt.idLote).to.match(/^AX-AUTO-[0-9a-f]{64}$/));",
+                  "pm.collectionVariables.set('sismeticBatchId', receipt.idLote);",
+                  "pm.collectionVariables.set('sismeticReceivedAt', receipt.fechaRecepcion);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fechaEnvio\": \"2026-09-07T09:30:00.000\",\n  \"productos\": [\n    {\n      \"codigoArticulo\": \"AX-QAS-SIS-{{sismeticSku}}\",\n      \"codigoProveedor\": \"PROV-045\",\n      \"codigoUnificador\": \"UNI-000123\",\n      \"tipoAplicacion\": \"INDUSTRIAL\",\n      \"marca\": \"KOYO\",\n      \"categorizacion\": \"RODAMIENTOS Y AFINES -> RODAMIENTO -> DE BOLAS RIGIDO\",\n      \"frecuencia\": \"X\",\n      \"ecommerce\": \"1\",\n      \"bloqueadoVenta\": \"0\",\n      \"bloqueadoCompra\": \"0\",\n      \"especificacionObservacion\": \"CANASTILLA DE POLIAMIDA\",\n      \"fechaModificacion\": \"2026-09-01T10:12:24.000\"\n    },\n    {\n      \"codigoArticulo\": \"ART-000124\",\n      \"codigoProveedor\": \"PROV-545\",\n      \"codigoUnificador\": \"UNI-050123\",\n      \"tipoAplicacion\": \"AUTOMOTRIZ\",\n      \"marca\": \"FAG AUTOMOTRIZ\",\n      \"categorizacion\": \"TRANSMISION DE POTENCIA -> BANDA -> EN V\",\n      \"frecuencia\": \"NINGUNO\",\n      \"ecommerce\": \"0\",\n      \"bloqueadoVenta\": \"1\",\n      \"bloqueadoCompra\": \"1\",\n      \"especificacionObservacion\": \"CON ABS\",\n      \"fechaModificacion\": \"2026-09-01T10:12:24.000\"\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/productos/sincronizar",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "productos", "sincronizar"]
+            },
+            "description": "Envía dos productos con categorizacion, especificacionObservacion, indicadores 0/1 como texto y fechas sin zona. Esperado 202 con idLote generado.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "2. Reintentar el mismo lote sin idLote",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 202', () => pm.response.to.have.status(202));",
+                  "const receipt = pm.response.json();",
+                  "pm.test('conserva idLote', () => pm.expect(receipt.idLote).to.eql(pm.collectionVariables.get('sismeticBatchId')));",
+                  "pm.test('conserva fechaRecepcion', () => pm.expect(receipt.fechaRecepcion).to.eql(pm.collectionVariables.get('sismeticReceivedAt')));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fechaEnvio\": \"2026-09-07T09:30:00.000\",\n  \"productos\": [\n    {\n      \"codigoArticulo\": \"AX-QAS-SIS-{{sismeticSku}}\",\n      \"codigoProveedor\": \"PROV-045\",\n      \"codigoUnificador\": \"UNI-000123\",\n      \"tipoAplicacion\": \"INDUSTRIAL\",\n      \"marca\": \"KOYO\",\n      \"categorizacion\": \"RODAMIENTOS Y AFINES -> RODAMIENTO -> DE BOLAS RIGIDO\",\n      \"frecuencia\": \"X\",\n      \"ecommerce\": \"1\",\n      \"bloqueadoVenta\": \"0\",\n      \"bloqueadoCompra\": \"0\",\n      \"especificacionObservacion\": \"CANASTILLA DE POLIAMIDA\",\n      \"fechaModificacion\": \"2026-09-01T10:12:24.000\"\n    },\n    {\n      \"codigoArticulo\": \"ART-000124\",\n      \"codigoProveedor\": \"PROV-545\",\n      \"codigoUnificador\": \"UNI-050123\",\n      \"tipoAplicacion\": \"AUTOMOTRIZ\",\n      \"marca\": \"FAG AUTOMOTRIZ\",\n      \"categorizacion\": \"TRANSMISION DE POTENCIA -> BANDA -> EN V\",\n      \"frecuencia\": \"NINGUNO\",\n      \"ecommerce\": \"0\",\n      \"bloqueadoVenta\": \"1\",\n      \"bloqueadoCompra\": \"1\",\n      \"especificacionObservacion\": \"CON ABS\",\n      \"fechaModificacion\": \"2026-09-01T10:12:24.000\"\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/productos/sincronizar",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "productos", "sincronizar"]
+            },
+            "description": "Reenvía exactamente el mismo cuerpo y comprueba que se mantiene la identidad y la fecha de recepción.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "3. Consultar lote por su idLote generado",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const receipt = pm.response.json();",
+                  "pm.test('estado RECIBIDO', () => pm.expect(receipt.estado).to.eql('RECIBIDO'));",
+                  "pm.test('fechaEnvio convertida de UTC-05 a UTC', () => pm.expect(receipt.fechaEnvio).to.eql('2026-09-07T14:30:00.000Z'));",
+                  "pm.test('requestHash corresponde a idLote', () => pm.expect(receipt.requestHash).to.eql(`sha256:${receipt.idLote.slice('AX-AUTO-'.length)}`));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/productos/sincronizaciones/{{sismeticBatchId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "productos", "sincronizaciones", "{{sismeticBatchId}}"]
+            },
+            "description": "Consulta el lote con el idLote del 202. Verifica la fechaEnvio interpretada en hora de Ecuador continental.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "4. Producto sin fechaModificacion",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
+                  "const error = pm.response.json().error;",
+                  "pm.test('VALIDATION_FAILED', () => pm.expect(error.code).to.eql('VALIDATION_FAILED'));",
+                  "pm.test('ruta del problema', () => pm.expect(error.details.issues.map((issue) => issue.path)).to.include('productos.0.fechaModificacion'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fechaEnvio\": \"2026-09-07T09:30:00.000\",\n  \"productos\": [\n    {\n      \"codigoArticulo\": \"AX-QAS-SIS-{{sismeticSku}}\",\n      \"codigoProveedor\": \"PROV-045\",\n      \"codigoUnificador\": \"UNI-000123\",\n      \"tipoAplicacion\": \"INDUSTRIAL\",\n      \"marca\": \"KOYO\",\n      \"categorizacion\": \"RODAMIENTOS Y AFINES -> RODAMIENTO -> DE BOLAS RIGIDO\",\n      \"frecuencia\": \"X\",\n      \"ecommerce\": \"1\",\n      \"bloqueadoVenta\": \"0\",\n      \"bloqueadoCompra\": \"0\",\n      \"especificacionObservacion\": \"CANASTILLA DE POLIAMIDA\"\n    },\n    {\n      \"codigoArticulo\": \"ART-000124\",\n      \"codigoProveedor\": \"PROV-545\",\n      \"codigoUnificador\": \"UNI-050123\",\n      \"tipoAplicacion\": \"AUTOMOTRIZ\",\n      \"marca\": \"FAG AUTOMOTRIZ\",\n      \"categorizacion\": \"TRANSMISION DE POTENCIA -> BANDA -> EN V\",\n      \"frecuencia\": \"NINGUNO\",\n      \"ecommerce\": \"0\",\n      \"bloqueadoVenta\": \"1\",\n      \"bloqueadoCompra\": \"1\",\n      \"especificacionObservacion\": \"CON ABS\",\n      \"fechaModificacion\": \"2026-09-01T10:12:24.000\"\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/productos/sincronizar",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "productos", "sincronizar"]
+            },
+            "description": "Omite la fechaModificacion del primer producto. Esperado 400 VALIDATION_FAILED en productos.0.fechaModificacion.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        }
+      ]
     },
     {
       "name": "Two products",
@@ -535,7 +776,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"idLote\": \"{{idempotencyBatchId}}\",\n  \"fechaEnvio\": \"{{idempotencySentAt}}\",\n  \"sistemaOrigen\": \"SISMETIC_AX\",\n  \"productos\": [\n    {\n      \"codigoArticulo\": \"000123\",\n      \"codigoProveedor\": \"PRV-001\",\n      \"codigoUnificador\": \"UNI-6205\",\n      \"codigoLinea\": \"RODAMIENTOS\",\n      \"tipoAplicacion\": \"AUTOMOTRIZ\",\n      \"marca\": \"SKF\",\n      \"fechaModificacion\": \"{{idempotencySentAt}}\"\n    }\n  ]\n}",
+              "raw": "{\n  \"idLote\": \"{{idempotencyBatchId}}\",\n  \"fechaEnvio\": \"{{idempotencySentAt}}\",\n  \"sistemaOrigen\": \"SISMETIC_AX\",\n  \"productos\": [\n    {\n      \"codigoArticulo\": \"000123\",\n      \"codigoProveedor\": \"PRV-001\",\n      \"codigoUnificador\": \"UNI-6205\",\n      \"codigoLinea\": \"CAT-EJEMPLO-001\",\n      \"categoriaNivel1\": \"TRANSMISIÓN\",\n      \"categoriaNivel2\": \"RODAMIENTOS\",\n      \"categoriaNivel3\": \"RODAMIENTO RÍGIDO DE BOLAS\",\n      \"tipoAplicacion\": \"AUTOMOTRIZ E INDUSTRIAL\",\n      \"marca\": \"SKF\",\n      \"frecuencia\": \"X\",\n      \"ecommerce\": true,\n      \"bloqueadoVenta\": false,\n      \"bloqueadoCompra\": false,\n      \"especificacionTecnica\": \"Rodamiento sellado en ambos lados.\",\n      \"descripcion\": \"Rodamiento rígido de bolas 6205\",\n      \"fechaModificacion\": \"{{idempotencySentAt}}\"\n    }\n  ]\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -589,7 +830,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"idLote\": \"{{idempotencyBatchId}}\",\n  \"fechaEnvio\": \"{{idempotencySentAt}}\",\n  \"sistemaOrigen\": \"SISMETIC_AX\",\n  \"productos\": [\n    {\n      \"codigoArticulo\": \"000123\",\n      \"codigoProveedor\": \"PRV-001\",\n      \"codigoUnificador\": \"UNI-6205\",\n      \"codigoLinea\": \"RODAMIENTOS\",\n      \"tipoAplicacion\": \"AUTOMOTRIZ\",\n      \"marca\": \"SKF\",\n      \"fechaModificacion\": \"{{idempotencySentAt}}\"\n    }\n  ]\n}",
+              "raw": "{\n  \"idLote\": \"{{idempotencyBatchId}}\",\n  \"fechaEnvio\": \"{{idempotencySentAt}}\",\n  \"sistemaOrigen\": \"SISMETIC_AX\",\n  \"productos\": [\n    {\n      \"codigoArticulo\": \"000123\",\n      \"codigoProveedor\": \"PRV-001\",\n      \"codigoUnificador\": \"UNI-6205\",\n      \"codigoLinea\": \"CAT-EJEMPLO-001\",\n      \"categoriaNivel1\": \"TRANSMISIÓN\",\n      \"categoriaNivel2\": \"RODAMIENTOS\",\n      \"categoriaNivel3\": \"RODAMIENTO RÍGIDO DE BOLAS\",\n      \"tipoAplicacion\": \"AUTOMOTRIZ E INDUSTRIAL\",\n      \"marca\": \"SKF\",\n      \"frecuencia\": \"X\",\n      \"ecommerce\": true,\n      \"bloqueadoVenta\": false,\n      \"bloqueadoCompra\": false,\n      \"especificacionTecnica\": \"Rodamiento sellado en ambos lados.\",\n      \"descripcion\": \"Rodamiento rígido de bolas 6205\",\n      \"fechaModificacion\": \"{{idempotencySentAt}}\"\n    }\n  ]\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -642,7 +883,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"idLote\": \"{{idempotencyBatchId}}\",\n  \"fechaEnvio\": \"{{idempotencySentAt}}\",\n  \"sistemaOrigen\": \"SISMETIC_AX\",\n  \"productos\": [\n    {\n      \"codigoArticulo\": \"000123\",\n      \"codigoProveedor\": \"PRV-001\",\n      \"codigoUnificador\": \"UNI-6205\",\n      \"codigoLinea\": \"RODAMIENTOS\",\n      \"tipoAplicacion\": \"AUTOMOTRIZ\",\n      \"marca\": \"NTN\",\n      \"fechaModificacion\": \"{{idempotencySentAt}}\"\n    }\n  ]\n}",
+              "raw": "{\n  \"idLote\": \"{{idempotencyBatchId}}\",\n  \"fechaEnvio\": \"{{idempotencySentAt}}\",\n  \"sistemaOrigen\": \"SISMETIC_AX\",\n  \"productos\": [\n    {\n      \"codigoArticulo\": \"000123\",\n      \"codigoProveedor\": \"PRV-001\",\n      \"codigoUnificador\": \"UNI-6205\",\n      \"codigoLinea\": \"CAT-EJEMPLO-001\",\n      \"categoriaNivel1\": \"TRANSMISIÓN\",\n      \"categoriaNivel2\": \"RODAMIENTOS\",\n      \"categoriaNivel3\": \"RODAMIENTO RÍGIDO DE BOLAS\",\n      \"tipoAplicacion\": \"AUTOMOTRIZ E INDUSTRIAL\",\n      \"marca\": \"SKF\",\n      \"frecuencia\": \"X\",\n      \"ecommerce\": false,\n      \"bloqueadoVenta\": false,\n      \"bloqueadoCompra\": false,\n      \"especificacionTecnica\": \"Rodamiento sellado en ambos lados.\",\n      \"descripcion\": \"Rodamiento rígido de bolas 6205\",\n      \"fechaModificacion\": \"{{idempotencySentAt}}\"\n    }\n  ]\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -654,7 +895,7 @@
               "host": ["{{baseUrl}}"],
               "path": ["api", "v1", "productos", "sincronizar"]
             },
-            "description": "Conserva idLote y cambia marca. Esperado 409 CONFLICT.",
+            "description": "Conserva idLote y cambia únicamente ecommerce. Esperado 409 CONFLICT.",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -761,16 +1002,248 @@
           }
         },
         {
-          "name": "6. Cuerpo mayor a 100 KiB",
+          "name": "6. Indicador con texto no admitido",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
+                  "const error = pm.response.json().error;",
+                  "pm.test('VALIDATION_FAILED', () => pm.expect(error.code).to.eql('VALIDATION_FAILED'));",
+                  "pm.test('ruta del problema', () => pm.expect(error.details.issues.map((issue) => issue.path)).to.include('productos.0.ecommerce'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"idLote\": \"AX-QAS-{{$guid}}-BOOLEAN\",\n  \"fechaEnvio\": \"{{fechaEnvio}}\",\n  \"productos\": [\n    {\n      \"codigoArticulo\": \"000123\",\n      \"codigoProveedor\": \"PRV-001\",\n      \"codigoLinea\": \"CAT-EJEMPLO-001\",\n      \"ecommerce\": \"SI\"\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/productos/sincronizar",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "productos", "sincronizar"]
+            },
+            "description": "Envía ecommerce como \"SI\". Esperado 400 VALIDATION_FAILED en productos.0.ecommerce.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "7. Fecha de modificación v1.2 sin zona",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
+                  "const error = pm.response.json().error;",
+                  "pm.test('VALIDATION_FAILED', () => pm.expect(error.code).to.eql('VALIDATION_FAILED'));",
+                  "pm.test('ruta del problema', () => pm.expect(error.details.issues.map((issue) => issue.path)).to.include('productos.0.fechaModificacion'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"idLote\": \"AX-QAS-{{$guid}}-DATE\",\n  \"fechaEnvio\": \"{{fechaEnvio}}\",\n  \"productos\": [\n    {\n      \"codigoArticulo\": \"000123\",\n      \"codigoProveedor\": \"PRV-001\",\n      \"codigoLinea\": \"CAT-EJEMPLO-001\",\n      \"fechaModificacion\": \"2026-11-30T15:10:00\"\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/productos/sincronizar",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "productos", "sincronizar"]
+            },
+            "description": "Envía un lote v1.2 con idLote y codigoLinea cuya fechaModificacion carece de zona. Esperado 400 VALIDATION_FAILED en productos.0.fechaModificacion.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "8. Lote de 101 productos",
           "event": [
             {
               "listen": "prerequest",
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "const id = `AX-QAS-LARGE-${pm.variables.replaceIn('{{$guid}}')}`;",
-                  "const payload = { idLote: id, fechaEnvio: new Date().toISOString(), sistemaOrigen: 'X'.repeat(103000), productos: [{ codigoArticulo: '000123', codigoProveedor: 'PRV-001', codigoLinea: 'RODAMIENTOS' }] };",
-                  "pm.variables.set('oversizedPayload', JSON.stringify(payload));"
+                  "const idLote = `AX-QAS-COUNT-${pm.variables.replaceIn('{{$guid}}')}`;",
+                  "const productos = Array.from({ length: 101 }, (_, index) => ({ codigoArticulo: String(index).padStart(6, '0'), codigoProveedor: 'PRV-001', codigoLinea: 'CAT-EJEMPLO-001' }));",
+                  "pm.variables.set('tooManyProductsPayload', JSON.stringify({ idLote, fechaEnvio: new Date().toISOString(), productos }));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
+                  "const error = pm.response.json().error;",
+                  "pm.test('VALIDATION_FAILED', () => pm.expect(error.code).to.eql('VALIDATION_FAILED'));",
+                  "pm.test('ruta del problema', () => pm.expect(error.details.issues.map((issue) => issue.path)).to.include('productos'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{{tooManyProductsPayload}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/productos/sincronizar",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "productos", "sincronizar"]
+            },
+            "description": "Envía 101 códigos distintos en un cuerpo pequeño. Esperado 400 VALIDATION_FAILED en productos.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "9. Código de artículo duplicado",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
+                  "const error = pm.response.json().error;",
+                  "pm.test('VALIDATION_FAILED', () => pm.expect(error.code).to.eql('VALIDATION_FAILED'));",
+                  "pm.test('ruta del problema', () => pm.expect(error.details.issues.map((issue) => issue.path)).to.include('productos.1.codigoArticulo'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"idLote\": \"AX-QAS-{{$guid}}-DUPLICATE\",\n  \"fechaEnvio\": \"{{fechaEnvio}}\",\n  \"productos\": [\n    {\n      \"codigoArticulo\": \"000123\",\n      \"codigoProveedor\": \"PRV-001\",\n      \"codigoLinea\": \"CAT-EJEMPLO-001\"\n    },\n    {\n      \"codigoArticulo\": \"000123\",\n      \"codigoProveedor\": \"PRV-002\",\n      \"codigoLinea\": \"CAT-EJEMPLO-001\"\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/productos/sincronizar",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "productos", "sincronizar"]
+            },
+            "description": "Repite el código del primer producto en el segundo con otro código de proveedor. Esperado 400 VALIDATION_FAILED en productos.1.codigoArticulo.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "10. Cuerpo mayor a 512 KiB",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const idLote = `AX-QAS-LARGE-${pm.variables.replaceIn('{{$guid}}')}`;",
+                  "const productos = [{ codigoArticulo: '000123', codigoProveedor: 'PRV-001', codigoLinea: 'CAT-EJEMPLO-001' }];",
+                  "const payload = JSON.stringify({ idLote, fechaEnvio: new Date().toISOString(), productos });",
+                  "pm.variables.set('oversizedPayload', payload.padEnd(512 * 1024 + 1, ' '));"
                 ]
               }
             },
@@ -780,8 +1253,10 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('HTTP 413', () => pm.response.to.have.status(413));",
-                  "pm.test('PAYLOAD_TOO_LARGE', () => pm.expect(pm.response.json().error.code).to.eql('PAYLOAD_TOO_LARGE'));",
-                  "pm.variables.unset('oversizedPayload');"
+                  "const error = pm.response.json().error;",
+                  "pm.test('PAYLOAD_TOO_LARGE', () => pm.expect(error.code).to.eql('PAYLOAD_TOO_LARGE'));",
+                  "pm.test('limitBytes', () => pm.expect(error.details.limitBytes).to.eql(512 * 1024));",
+                  "pm.test('correlationId propagado', () => pm.expect(error.correlationId).to.eql(pm.response.headers.get('X-Correlation-Id')));"
                 ]
               }
             }
@@ -812,7 +1287,7 @@
               "host": ["{{baseUrl}}"],
               "path": ["api", "v1", "productos", "sincronizar"]
             },
-            "description": "Supera deliberadamente el límite del parser. Esperado 413.",
+            "description": "Supera 524 288 bytes. Esperado 413 PAYLOAD_TOO_LARGE con límite y correlationId.",
             "auth": {
               "type": "bearer",
               "bearer": [

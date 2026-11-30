@@ -1433,6 +1433,11 @@ export class PostgresWorkspaceReadModel implements WorkspaceReadModelPort {
         metrics: [
           integerMetric('ax-received-batches', 'Lotes AX recibidos', axInbox.totalBatches),
           integerMetric('ax-received-records', 'Registros AX recibidos', axInbox.totalRecords),
+          integerMetric(
+            'ax-warning-records',
+            'Registros con advertencias de contrato',
+            integrationMonitor.summary.axWarningRecords,
+          ),
           integerMetric('configured-components', 'Componentes configurados', configured),
           integerMetric(
             'blocked-external-systems',

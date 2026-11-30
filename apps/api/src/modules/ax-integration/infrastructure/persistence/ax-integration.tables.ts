@@ -9,6 +9,8 @@ import {
   uuid,
 } from 'drizzle-orm/pg-core';
 
+import type { AxContractWarning } from '../../domain/ax-batch-reception';
+
 export const axInboundBatches = pgTable(
   'ax_inbound_batches',
   {
@@ -19,6 +21,11 @@ export const axInboundBatches = pgTable(
     requestHash: text('request_hash').notNull(),
     status: text('status').notNull().default('received'),
     recordCount: integer('record_count').notNull(),
+    contractWarnings: jsonb('contract_warnings')
+      .$type<readonly AxContractWarning[]>()
+      .notNull()
+      .default([]),
+    warningRecordCount: integer('warning_record_count').notNull().default(0),
     correlationId: text('correlation_id').notNull(),
     receivedAt: timestamp('received_at', { withTimezone: true }).notNull(),
   },
@@ -37,7 +44,7 @@ export const axInboundRecords = pgTable(
       .references(() => axInboundBatches.id, { onDelete: 'cascade' }),
     rowNumber: integer('row_number').notNull(),
     itemCode: text('item_code').notNull(),
-    supplierCode: text('supplier_code').notNull(),
+    supplierCode: text('supplier_code'),
     sourceModifiedAt: timestamp('source_modified_at', { withTimezone: true }),
     payload: jsonb('payload').notNull(),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),

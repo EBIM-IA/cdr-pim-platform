@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   AX_ID_LOTE_MAX_LENGTH,
+  axProductSchema,
   axSyncAcceptedResponseSchema,
   axSyncBatchStatusResponseSchema,
   axSyncRequestSchema,
@@ -59,6 +60,51 @@ describe('AX -> PIM inbound contract', () => {
     expect(() =>
       axSyncRequestSchema.parse({ ...batch, idLote: 'x'.repeat(AX_ID_LOTE_MAX_LENGTH + 1) }),
     ).toThrow();
+  });
+
+  it.each([
+    ['codigoArticulo', 64],
+    ['codigoProveedor', 120],
+    ['codigoUnificador', 120],
+    ['codigoLinea', 64],
+    ['categoriaNivel1', 200],
+    ['categoriaNivel2', 200],
+    ['categoriaNivel3', 200],
+    ['tipoAplicacion', 60],
+    ['marca', 120],
+    ['frecuencia', 20],
+    ['especificacionTecnica', 1000],
+    ['descripcion', 300],
+  ])('enforces the length of %s', (field, limit) => {
+    const value = 'x'.repeat(limit);
+    expect(axProductSchema.safeParse({ ...product, [field]: value }).success).toBe(true);
+    const rejected = axProductSchema.safeParse({ ...product, [field]: `${value}x` });
+    expect(rejected.error?.issues).toEqual([
+      expect.objectContaining({ code: 'too_big', path: [field] }),
+    ]);
+  });
+
+  it('allows null transition fields and enforces the source system length', () => {
+    const transitional = {
+      ...batch,
+      sistemaOrigen: null,
+      productos: [
+        {
+          ...product,
+          ecommerce: null,
+          bloqueadoVenta: false,
+          bloqueadoCompra: true,
+          especificacionTecnica: null,
+        },
+      ],
+    };
+    expect(axSyncRequestSchema.parse(transitional)).toEqual(transitional);
+    expect(axSyncRequestSchema.safeParse({ ...batch, sistemaOrigen: 'x'.repeat(60) }).success).toBe(
+      true,
+    );
+    expect(axSyncRequestSchema.safeParse({ ...batch, sistemaOrigen: 'x'.repeat(61) }).success).toBe(
+      false,
+    );
   });
 
   it('describes the exact 202 and status responses', () => {

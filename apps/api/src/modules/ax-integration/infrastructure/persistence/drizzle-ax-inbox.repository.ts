@@ -1,4 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
+import { axDateTimeWithOffset } from '@cdr/contracts';
 import { ConflictError, DependencyUnavailableError, isDomainError } from '@cdr/shared';
 import { eq } from 'drizzle-orm';
 
@@ -32,6 +33,8 @@ export class DrizzleAxInboxRepository implements AxInboxRepositoryPort {
             requestHash: batch.requestHash,
             status: 'received',
             recordCount: batch.productos.length,
+            contractWarnings: batch.contractWarnings,
+            warningRecordCount: batch.warningRecordCount,
             correlationId: batch.correlationId,
             receivedAt: batch.receivedAt,
           })
@@ -45,9 +48,9 @@ export class DrizzleAxInboxRepository implements AxInboxRepositoryPort {
               batchId: batch.id,
               rowNumber: index + 1,
               itemCode: product.codigoArticulo,
-              supplierCode: product.codigoProveedor,
+              supplierCode: product.codigoProveedor ?? null,
               sourceModifiedAt: product.fechaModificacion
-                ? new Date(product.fechaModificacion)
+                ? new Date(axDateTimeWithOffset(product.fechaModificacion))
                 : null,
               payload: product,
             })),

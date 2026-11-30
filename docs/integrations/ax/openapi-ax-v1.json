@@ -2,8 +2,8 @@
   "openapi": "3.0.3",
   "info": {
     "title": "CDR PIM — Integración Sismetic / Dynamics AX (QAS)",
-    "version": "1.1.0-qas-inbound",
-    "description": "Contrato AX → PIM v1.1. La dirección confirmada es de una sola vía:\nAX envía la información y el PIM la recibe.\n\nEl lote y cada producto se validan y se guardan en un buzón persistente antes del 202.\nReenviar el mismo idLote y contenido es idempotente; cambiar su contenido responde 409.\nestado=RECIBIDO significa que la información quedó guardada en el PIM, todavía sin\naplicar reglas de actualización al catálogo maestro.\n\nLímite técnico del body: 100 KB (límite por defecto del parser JSON de la API). No es\nel límite contractual P-02, aún pendiente.\n\nLa conectividad final de AX será Site-to-Site VPN + ALB interno. Este host público no es\nla ruta de producción. Un servidor AX sin salida a Internet no puede alcanzarlo."
+    "version": "1.2.0-qas-inbound",
+    "description": "Contrato AX → PIM v1.2. La dirección confirmada es de una sola vía:\nAX envía la información y el PIM la recibe.\n\nEl lote y cada producto se validan y se guardan en un buzón persistente antes del 202.\nReenviar el mismo idLote y contenido es idempotente; cambiar su contenido responde 409.\nestado=RECIBIDO significa que la información quedó guardada en el PIM, todavía sin\naplicar reglas de actualización al catálogo maestro.\n\nSe admiten de 1 a 100 productos, con un máximo de 512 KiB por solicitud.\nCada codigoArticulo debe ser único dentro del lote. El transporte acepta lotes v1.1\ny registra advertencias por los campos de negocio que falten.\n\nSe admite el formato Sismetic con categorizacion, especificacionObservacion e indicadores\n\"0\"/\"1\". En ese formato las fechas sin zona se interpretan como UTC-05:00, se requiere\nfechaModificacion y el PIM genera un idLote estable cuando el emisor lo omite.\n\nLa conectividad final de AX será Site-to-Site VPN + ALB interno. Este host público no es\nla ruta de producción. Un servidor AX sin salida a Internet no puede alcanzarlo."
   },
   "servers": [
     {
@@ -41,8 +41,8 @@
                 "$ref": "#/components/schemas/AxSyncRequest"
               },
               "examples": {
-                "loteMinimo": {
-                  "summary": "Lote mínimo (1 producto)",
+                "loteV11": {
+                  "summary": "Lote v1.1 (compatibilidad)",
                   "value": {
                     "idLote": "AX-20260928-000001",
                     "fechaEnvio": "2026-09-28T15:30:00Z",
@@ -58,61 +58,84 @@
                     ]
                   }
                 },
-                "dosProductos": {
-                  "summary": "Lote de 2 productos con fechaModificacion",
+                "loteV12": {
+                  "summary": "Lote ilustrativo v1.2 con los 16 campos",
                   "value": {
-                    "idLote": "AX-20260928-000002",
-                    "fechaEnvio": "2026-09-28T15:30:00Z",
+                    "idLote": "AX-EJEMPLO-V12-000001",
+                    "fechaEnvio": "2026-11-30T15:30:00-05:00",
                     "sistemaOrigen": "SISMETIC_AX",
                     "productos": [
                       {
                         "codigoArticulo": "000123",
                         "codigoProveedor": "PRV-001",
-                        "codigoLinea": "RODAMIENTOS",
-                        "tipoAplicacion": "AUTOMOTRIZ",
-                        "marca": "SKF",
                         "codigoUnificador": "UNI-6205",
-                        "fechaModificacion": "2026-09-28T15:00:00Z"
+                        "codigoLinea": "CAT-EJEMPLO-001",
+                        "categoriaNivel1": "TRANSMISIÓN",
+                        "categoriaNivel2": "RODAMIENTOS",
+                        "categoriaNivel3": "RODAMIENTO RÍGIDO DE BOLAS",
+                        "tipoAplicacion": "AUTOMOTRIZ E INDUSTRIAL",
+                        "marca": "SKF",
+                        "frecuencia": "X",
+                        "ecommerce": true,
+                        "bloqueadoVenta": false,
+                        "bloqueadoCompra": false,
+                        "especificacionTecnica": "Rodamiento sellado en ambos lados.",
+                        "descripcion": "Rodamiento rígido de bolas 6205",
+                        "fechaModificacion": "2026-11-30T20:00:00Z"
                       },
                       {
                         "codigoArticulo": "000456",
                         "codigoProveedor": "PRV-002",
-                        "codigoLinea": "SELLOS",
+                        "codigoUnificador": null,
+                        "codigoLinea": "CAT-EJEMPLO-002",
+                        "categoriaNivel1": "TRANSMISIÓN",
+                        "categoriaNivel2": "RODAMIENTOS",
+                        "categoriaNivel3": "RODAMIENTO DE RODILLOS CÓNICOS",
                         "tipoAplicacion": "INDUSTRIAL",
                         "marca": "NTN",
-                        "fechaModificacion": "2026-09-28T10:00:00-05:00"
+                        "frecuencia": null,
+                        "ecommerce": false,
+                        "bloqueadoVenta": true,
+                        "bloqueadoCompra": false,
+                        "especificacionTecnica": null,
+                        "descripcion": null,
+                        "fechaModificacion": "2026-11-30T15:10:00-05:00"
                       }
                     ]
                   }
                 },
-                "ceroIzquierda": {
-                  "summary": "codigoArticulo con ceros a la izquierda (se conserva literal)",
+                "loteSismetic": {
+                  "summary": "Lote del formato Sismetic con fechas locales e idLote automático",
                   "value": {
-                    "idLote": "AX-20260928-000003",
-                    "fechaEnvio": "2026-09-28T15:30:00Z",
-                    "sistemaOrigen": "SISMETIC_AX",
+                    "fechaEnvio": "2026-09-07T09:30:00.000",
                     "productos": [
                       {
-                        "codigoArticulo": "0000789",
-                        "codigoProveedor": "PRV-001",
-                        "codigoLinea": "RODAMIENTOS",
+                        "codigoArticulo": "ART-000123",
+                        "codigoProveedor": "PROV-045",
+                        "codigoUnificador": "UNI-000123",
+                        "tipoAplicacion": "INDUSTRIAL",
+                        "marca": "KOYO",
+                        "frecuencia": "X",
+                        "ecommerce": "1",
+                        "bloqueadoVenta": "0",
+                        "bloqueadoCompra": "0",
+                        "fechaModificacion": "2026-09-01T10:12:24.000",
+                        "categorizacion": "RODAMIENTOS Y AFINES -> RODAMIENTO -> DE BOLAS RIGIDO",
+                        "especificacionObservacion": "CANASTILLA DE POLIAMIDA"
+                      },
+                      {
+                        "codigoArticulo": "ART-000124",
+                        "codigoProveedor": "PROV-545",
+                        "codigoUnificador": "UNI-050123",
                         "tipoAplicacion": "AUTOMOTRIZ",
-                        "marca": "SKF"
-                      }
-                    ]
-                  }
-                },
-                "sinTipoAplicacionNiMarca": {
-                  "summary": "tipoAplicacion y marca ausentes (aceptado temporalmente con warning, P-05)",
-                  "value": {
-                    "idLote": "AX-20260928-000004",
-                    "fechaEnvio": "2026-09-28T15:30:00Z",
-                    "sistemaOrigen": "SISMETIC_AX",
-                    "productos": [
-                      {
-                        "codigoArticulo": "000123",
-                        "codigoProveedor": "PRV-001",
-                        "codigoLinea": "RODAMIENTOS"
+                        "marca": "FAG AUTOMOTRIZ",
+                        "frecuencia": "NINGUNO",
+                        "ecommerce": "0",
+                        "bloqueadoVenta": "1",
+                        "bloqueadoCompra": "1",
+                        "fechaModificacion": "2026-09-01T10:12:24.000",
+                        "categorizacion": "TRANSMISION DE POTENCIA -> BANDA -> EN V",
+                        "especificacionObservacion": "CON ABS"
                       }
                     ]
                   }
@@ -179,7 +202,7 @@
                           "issues": [
                             {
                               "path": "productos.0.codigoArticulo",
-                              "message": "Expected string, received number"
+                              "message": "Invalid input: expected string, received number"
                             }
                           ]
                         },
@@ -275,7 +298,7 @@
             }
           },
           "413": {
-            "description": "El body supera el límite técnico actual (100 KB).",
+            "description": "El JSON supera el límite de 512 KiB.",
             "headers": {
               "X-Correlation-Id": {
                 "$ref": "#/components/headers/CorrelationId"
@@ -293,7 +316,7 @@
                         "code": "PAYLOAD_TOO_LARGE",
                         "message": "Request body exceeds the size limit",
                         "details": {
-                          "limitBytes": 102400
+                          "limitBytes": 524288
                         },
                         "correlationId": "6f1c2a54-3b1e-4c47-9d0e-2a7f5b8c9d10",
                         "timestamp": "2026-09-28T15:30:01.000Z",
@@ -379,7 +402,8 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 128
+              "maxLength": 128,
+              "pattern": "\\S"
             }
           }
         ],
@@ -493,70 +517,274 @@
     },
     "schemas": {
       "AxSyncRequest": {
-        "type": "object",
-        "properties": {
-          "idLote": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 128
-          },
-          "fechaEnvio": {
-            "type": "string",
-            "format": "date-time",
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
-          },
-          "sistemaOrigen": {
-            "nullable": true,
-            "type": "string"
-          },
-          "productos": {
-            "minItems": 1,
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "codigoArticulo": {
-                  "type": "string",
-                  "minLength": 1
-                },
-                "codigoProveedor": {
-                  "type": "string",
-                  "minLength": 1
-                },
-                "codigoUnificador": {
-                  "nullable": true,
-                  "type": "string"
-                },
-                "codigoLinea": {
-                  "type": "string",
-                  "minLength": 1
-                },
-                "categoriaNivel3": {
-                  "nullable": true,
-                  "type": "string"
-                },
-                "tipoAplicacion": {
-                  "nullable": true,
-                  "type": "string"
-                },
-                "marca": {
-                  "nullable": true,
-                  "type": "string"
-                },
-                "fechaModificacion": {
-                  "nullable": true,
-                  "type": "string",
-                  "format": "date-time",
-                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
-                }
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "idLote": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128,
+                "pattern": "\\S"
               },
-              "required": ["codigoArticulo", "codigoProveedor", "codigoLinea"],
-              "additionalProperties": false
-            }
+              "fechaEnvio": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+              },
+              "sistemaOrigen": {
+                "nullable": true,
+                "type": "string",
+                "maxLength": 60
+              },
+              "productos": {
+                "minItems": 1,
+                "maxItems": 100,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "codigoArticulo": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64,
+                      "pattern": "\\S"
+                    },
+                    "codigoProveedor": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 120,
+                      "pattern": "\\S"
+                    },
+                    "codigoUnificador": {
+                      "nullable": true,
+                      "type": "string",
+                      "maxLength": 120
+                    },
+                    "codigoLinea": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64,
+                      "pattern": "\\S"
+                    },
+                    "categoriaNivel1": {
+                      "nullable": true,
+                      "type": "string",
+                      "maxLength": 200
+                    },
+                    "categoriaNivel2": {
+                      "nullable": true,
+                      "type": "string",
+                      "maxLength": 200
+                    },
+                    "categoriaNivel3": {
+                      "nullable": true,
+                      "type": "string",
+                      "maxLength": 200
+                    },
+                    "tipoAplicacion": {
+                      "nullable": true,
+                      "type": "string",
+                      "maxLength": 60
+                    },
+                    "marca": {
+                      "nullable": true,
+                      "type": "string",
+                      "maxLength": 120
+                    },
+                    "frecuencia": {
+                      "nullable": true,
+                      "type": "string",
+                      "maxLength": 20
+                    },
+                    "ecommerce": {
+                      "nullable": true,
+                      "type": "boolean"
+                    },
+                    "bloqueadoVenta": {
+                      "nullable": true,
+                      "type": "boolean"
+                    },
+                    "bloqueadoCompra": {
+                      "nullable": true,
+                      "type": "boolean"
+                    },
+                    "especificacionTecnica": {
+                      "nullable": true,
+                      "type": "string",
+                      "maxLength": 1000
+                    },
+                    "descripcion": {
+                      "nullable": true,
+                      "type": "string",
+                      "maxLength": 300
+                    },
+                    "fechaModificacion": {
+                      "nullable": true,
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                    }
+                  },
+                  "required": ["codigoArticulo", "codigoProveedor", "codigoLinea"],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": ["idLote", "fechaEnvio", "productos"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "idLote": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128,
+                "pattern": "\\S"
+              },
+              "fechaEnvio": {
+                "type": "string",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d))|(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?)$"
+              },
+              "sistemaOrigen": {
+                "nullable": true,
+                "type": "string",
+                "maxLength": 60
+              },
+              "productos": {
+                "minItems": 1,
+                "maxItems": 100,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "codigoArticulo": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64,
+                      "pattern": "\\S"
+                    },
+                    "codigoProveedor": {
+                      "nullable": true,
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 120,
+                      "pattern": "\\S"
+                    },
+                    "codigoUnificador": {
+                      "nullable": true,
+                      "type": "string",
+                      "maxLength": 120
+                    },
+                    "codigoLinea": {
+                      "nullable": true,
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64,
+                      "pattern": "\\S"
+                    },
+                    "categoriaNivel1": {
+                      "nullable": true,
+                      "type": "string",
+                      "maxLength": 200
+                    },
+                    "categoriaNivel2": {
+                      "nullable": true,
+                      "type": "string",
+                      "maxLength": 200
+                    },
+                    "categoriaNivel3": {
+                      "nullable": true,
+                      "type": "string",
+                      "maxLength": 200
+                    },
+                    "tipoAplicacion": {
+                      "nullable": true,
+                      "type": "string",
+                      "maxLength": 60
+                    },
+                    "marca": {
+                      "nullable": true,
+                      "type": "string",
+                      "maxLength": 120
+                    },
+                    "frecuencia": {
+                      "nullable": true,
+                      "type": "string",
+                      "maxLength": 20
+                    },
+                    "ecommerce": {
+                      "nullable": true,
+                      "anyOf": [
+                        {
+                          "type": "boolean"
+                        },
+                        {
+                          "type": "string",
+                          "enum": ["0", "1"]
+                        }
+                      ]
+                    },
+                    "bloqueadoVenta": {
+                      "nullable": true,
+                      "anyOf": [
+                        {
+                          "type": "boolean"
+                        },
+                        {
+                          "type": "string",
+                          "enum": ["0", "1"]
+                        }
+                      ]
+                    },
+                    "bloqueadoCompra": {
+                      "nullable": true,
+                      "anyOf": [
+                        {
+                          "type": "boolean"
+                        },
+                        {
+                          "type": "string",
+                          "enum": ["0", "1"]
+                        }
+                      ]
+                    },
+                    "especificacionTecnica": {
+                      "nullable": true,
+                      "type": "string",
+                      "maxLength": 1000
+                    },
+                    "descripcion": {
+                      "nullable": true,
+                      "type": "string",
+                      "maxLength": 300
+                    },
+                    "fechaModificacion": {
+                      "type": "string",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d))|(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?)$"
+                    },
+                    "categorizacion": {
+                      "nullable": true,
+                      "type": "string",
+                      "maxLength": 610
+                    },
+                    "especificacionObservacion": {
+                      "nullable": true,
+                      "type": "string",
+                      "maxLength": 1000
+                    }
+                  },
+                  "required": ["codigoArticulo", "fechaModificacion"],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": ["fechaEnvio", "productos"],
+            "additionalProperties": false,
+            "description": "Formato Sismetic: lote sin idLote, con campos de Sismetic (aliases o indicadores \"0\"/\"1\") o con solo campos compartidos."
           }
-        },
-        "required": ["idLote", "fechaEnvio", "productos"],
-        "additionalProperties": false
+        ]
       },
       "AxSyncAcceptedResponse": {
         "type": "object",

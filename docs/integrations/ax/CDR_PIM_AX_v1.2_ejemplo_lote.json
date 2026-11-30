@@ -1,0 +1,43 @@
+{
+  "idLote": "AX-EJEMPLO-V12-000001",
+  "fechaEnvio": "2026-11-30T15:30:00-05:00",
+  "sistemaOrigen": "SISMETIC_AX",
+  "productos": [
+    {
+      "codigoArticulo": "000123",
+      "codigoProveedor": "PRV-001",
+      "codigoUnificador": "UNI-6205",
+      "codigoLinea": "CAT-EJEMPLO-001",
+      "categoriaNivel1": "TRANSMISIÓN",
+      "categoriaNivel2": "RODAMIENTOS",
+      "categoriaNivel3": "RODAMIENTO RÍGIDO DE BOLAS",
+      "tipoAplicacion": "AUTOMOTRIZ E INDUSTRIAL",
+      "marca": "SKF",
+      "frecuencia": "X",
+      "ecommerce": true,
+      "bloqueadoVenta": false,
+      "bloqueadoCompra": false,
+      "especificacionTecnica": "Rodamiento sellado en ambos lados.",
+      "descripcion": "Rodamiento rígido de bolas 6205",
+      "fechaModificacion": "2026-11-30T20:00:00Z"
+    },
+    {
+      "codigoArticulo": "000456",
+      "codigoProveedor": "PRV-002",
+      "codigoUnificador": null,
+      "codigoLinea": "CAT-EJEMPLO-002",
+      "categoriaNivel1": "TRANSMISIÓN",
+      "categoriaNivel2": "RODAMIENTOS",
+      "categoriaNivel3": "RODAMIENTO DE RODILLOS CÓNICOS",
+      "tipoAplicacion": "INDUSTRIAL",
+      "marca": "NTN",
+      "frecuencia": null,
+      "ecommerce": false,
+      "bloqueadoVenta": true,
+      "bloqueadoCompra": false,
+      "especificacionTecnica": null,
+      "descripcion": null,
+      "fechaModificacion": "2026-11-30T15:10:00-05:00"
+    }
+  ]
+}

@@ -11,19 +11,31 @@ export const axInboxBatchSchema = z.object({
   recordCount: z.number().int().nonnegative(),
 });
 
+const axContractWarningSchema = z.object({
+  code: z.string(),
+  count: z.number().int().positive(),
+  productIndexes: z.array(z.number().int().nonnegative()),
+});
+
+const axInboxBatchDetailSchema = axInboxBatchSchema.extend({
+  contractWarnings: z.array(axContractWarningSchema).default([]),
+  warningRecordCount: z.number().int().nonnegative().default(0),
+});
+
 /** Reception is durable; catalog application and record-level processing are not enabled. */
 export const axInboxMonitorSchema = z.object({
   totalBatches: z.number().int().nonnegative(),
   totalRecords: z.number().int().nonnegative(),
   recentBatches: z.array(axInboxBatchSchema),
-  selectedBatch: axInboxBatchSchema.nullable(),
+  selectedBatch: axInboxBatchDetailSchema.nullable(),
   records: z.array(
     z.object({
       id: z.string().uuid(),
       rowNumber: z.number().int().positive(),
       itemCode: z.string(),
-      supplierCode: z.string(),
+      supplierCode: z.string().nullable(),
       sourceModifiedAt: z.string().datetime().nullable(),
+      payload: z.record(z.string(), z.union([z.string(), z.boolean(), z.null()])).default({}),
     }),
   ),
   page: z.number().int().positive(),
@@ -59,6 +71,7 @@ export const integrationExecutionMonitorSchema = z.object({
   summary: z.object({
     axBatches: z.number().int().nonnegative(),
     axRecords: z.number().int().nonnegative(),
+    axWarningRecords: z.number().int().nonnegative().default(0),
     importsProcessing: z.number().int().nonnegative(),
     importsFailed: z.number().int().nonnegative(),
     importsConfirmed: z.number().int().nonnegative(),

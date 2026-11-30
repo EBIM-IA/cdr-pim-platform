@@ -190,7 +190,7 @@ function addInvariantIssue(
 }
 
 /**
- * Sismetic / Microsoft Dynamics AX -> CDR PIM inbound contract v1.1.
+ * Sismetic / Microsoft Dynamics AX -> CDR PIM inbound contract v1.2.
  *
  * This is intentionally separate from the local `draft-0` simulator above. The production
  * direction is now confirmed as one-way: AX sends product information and the PIM receives
@@ -203,25 +203,35 @@ export const AX_SYNC_ROUTE = {
 export const AX_SYNC_PATH = `/${AX_SYNC_ROUTE.controller}/${AX_SYNC_ROUTE.action}` as const;
 export const AX_SYNC_STATUS_ROUTE = 'sincronizaciones' as const;
 export const AX_ID_LOTE_MAX_LENGTH = 128;
-const isNotBlank = (value: string): boolean => value.trim().length > 0;
-export const axBatchIdSchema = z.string().min(1).max(AX_ID_LOTE_MAX_LENGTH).refine(isNotBlank, {
-  message: 'must not be blank',
-});
+export const AX_MAX_PRODUCTS = 100;
+export const AX_MAX_BODY_BYTES = 512 * 1024;
+export const AX_TIPOS_APLICACION = ['AUTOMOTRIZ', 'INDUSTRIAL', 'AUTOMOTRIZ E INDUSTRIAL'] as const;
+export const AX_FRECUENCIAS = ['X', 'Y', 'Z', 'D', 'N'] as const;
+const axRequiredCode = (max: number) =>
+  z.string().min(1).max(max).regex(/\S/, { message: 'must not be blank' });
+export const axBatchIdSchema = axRequiredCode(AX_ID_LOTE_MAX_LENGTH);
 
 const axIsoDateTime = z.string().datetime({ offset: true });
-const axRequiredCode = z.string().min(1).refine(isNotBlank, { message: 'must not be blank' });
-const axOptionalText = z.string().nullable().optional();
+const axOptionalText = (max: number) => z.string().max(max).nullable().optional();
+const axOptionalFlag = z.boolean().nullable().optional();
 
 export const axProductSchema = z
   .object({
-    codigoArticulo: axRequiredCode,
-    codigoProveedor: axRequiredCode,
-    codigoUnificador: axOptionalText,
-    codigoLinea: axRequiredCode,
-    /** Third-level AX category; authoritative input for selecting the PIM category/template. */
-    categoriaNivel3: axOptionalText,
-    tipoAplicacion: axOptionalText,
-    marca: axOptionalText,
+    codigoArticulo: axRequiredCode(64),
+    codigoProveedor: axRequiredCode(120),
+    codigoUnificador: axOptionalText(120),
+    codigoLinea: axRequiredCode(64),
+    categoriaNivel1: axOptionalText(200),
+    categoriaNivel2: axOptionalText(200),
+    categoriaNivel3: axOptionalText(200),
+    tipoAplicacion: axOptionalText(60),
+    marca: axOptionalText(120),
+    frecuencia: axOptionalText(20),
+    ecommerce: axOptionalFlag,
+    bloqueadoVenta: axOptionalFlag,
+    bloqueadoCompra: axOptionalFlag,
+    especificacionTecnica: axOptionalText(1000),
+    descripcion: axOptionalText(300),
     fechaModificacion: axIsoDateTime.nullable().optional(),
   })
   .strict();
@@ -231,11 +241,158 @@ export const axSyncRequestSchema = z
   .object({
     idLote: axBatchIdSchema,
     fechaEnvio: axIsoDateTime,
-    sistemaOrigen: axOptionalText,
-    productos: z.array(axProductSchema).min(1),
+    sistemaOrigen: axOptionalText(60),
+    productos: z.array(axProductSchema).min(1).max(AX_MAX_PRODUCTS),
   })
-  .strict();
+  .strict()
+  .superRefine(rejectDuplicateCodigoArticulo);
 export type AxSyncRequest = z.infer<typeof axSyncRequestSchema>;
+
+// Sismetic also sends local wall-clock timestamps for mainland Ecuador.
+const axSupplierDateTime = z
+  .string()
+  .regex(z.regexes.datetime({ offset: true, local: true }), { message: 'Invalid ISO datetime' });
+const axSupplierFlag = z
+  .union([z.boolean(), z.enum(['0', '1'])])
+  .nullable()
+  .optional();
+const axSupplierProductSchema = axProductSchema.extend({
+  codigoProveedor: axRequiredCode(120).nullable().optional(),
+  codigoLinea: axRequiredCode(64).nullable().optional(),
+  categorizacion: axOptionalText(610),
+  ecommerce: axSupplierFlag,
+  bloqueadoVenta: axSupplierFlag,
+  bloqueadoCompra: axSupplierFlag,
+  especificacionObservacion: axOptionalText(1000),
+  fechaModificacion: axSupplierDateTime,
+});
+
+export const axSupplierSyncRequestSchema = z
+  .object({
+    idLote: axBatchIdSchema.optional(),
+    fechaEnvio: axSupplierDateTime,
+    sistemaOrigen: axOptionalText(60),
+    productos: z.array(axSupplierProductSchema).min(1).max(AX_MAX_PRODUCTS),
+  })
+  .strict()
+  .refine(isAxSupplierRequest, { message: 'The batch uses the canonical AX format' })
+  .superRefine(rejectDuplicateCodigoArticulo)
+  .describe(
+    'Formato Sismetic: lote sin idLote, con campos de Sismetic (aliases o indicadores "0"/"1") o con solo campos compartidos.',
+  );
+export type AxSupplierSyncRequest = z.infer<typeof axSupplierSyncRequestSchema>;
+export type AxInboundSyncRequest = AxSyncRequest | AxSupplierSyncRequest;
+export type AxInboundProduct = Omit<
+  AxSupplierSyncRequest['productos'][number],
+  'fechaModificacion'
+> &
+  Pick<AxProduct, 'fechaModificacion'>;
+export const axInboundSyncRequestSchema = z.union([
+  axSyncRequestSchema,
+  axSupplierSyncRequestSchema,
+]);
+
+const supplierFlags = ['ecommerce', 'bloqueadoVenta', 'bloqueadoCompra'] as const;
+const canonicalOnlyFields = [
+  'codigoLinea',
+  'categoriaNivel1',
+  'categoriaNivel2',
+  'categoriaNivel3',
+  'especificacionTecnica',
+  'descripcion',
+] as const;
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+/** Selects the validation errors that apply to the shape used by the sender. */
+export function isAxSupplierRequest(value: unknown): boolean {
+  if (!isRecord(value)) return false;
+  if (!Object.hasOwn(value, 'idLote')) return true;
+  if (!Array.isArray(value.productos) || value.productos.length === 0) return false;
+  const products = value.productos.filter(isRecord);
+  return (
+    products.some(
+      (product) =>
+        Object.hasOwn(product, 'categorizacion') ||
+        Object.hasOwn(product, 'especificacionObservacion') ||
+        supplierFlags.some((field) => product[field] === '0' || product[field] === '1'),
+    ) ||
+    (products.length > 0 &&
+      !products.some((product) =>
+        canonicalOnlyFields.some((field) => Object.hasOwn(product, field)),
+      ))
+  );
+}
+
+export function axDateTimeWithOffset(value: string): string {
+  return /(?:Z|[+-]\d{2}:\d{2})$/.test(value) ? value : `${value}-05:00`;
+}
+
+/** Projects the supplier fields for validation and display. Persistence uses the input as sent. */
+export function normalizeAxInboundProduct(
+  product: AxInboundProduct,
+  normalizeSupplierFrequency = false,
+) {
+  const {
+    categorizacion,
+    especificacionObservacion,
+    ecommerce,
+    bloqueadoVenta,
+    bloqueadoCompra,
+    ...fields
+  } = product;
+  const normalized: Omit<
+    AxInboundProduct,
+    'categorizacion' | 'especificacionObservacion' | (typeof supplierFlags)[number]
+  > &
+    Pick<AxProduct, (typeof supplierFlags)[number]> = fields;
+  const [nivel1, nivel2, nivel3, ...extra] =
+    categorizacion?.split('->').map((part) => part.trim()) ?? [];
+  if (nivel1 && nivel2 && nivel3 && extra.length === 0) {
+    if (normalized.categoriaNivel1 === undefined) normalized.categoriaNivel1 = nivel1;
+    if (normalized.categoriaNivel2 === undefined) normalized.categoriaNivel2 = nivel2;
+    if (normalized.categoriaNivel3 === undefined) normalized.categoriaNivel3 = nivel3;
+  }
+  if (normalized.especificacionTecnica === undefined && especificacionObservacion !== undefined) {
+    normalized.especificacionTecnica = especificacionObservacion;
+  }
+  if (ecommerce !== undefined) normalized.ecommerce = normalizeAxSupplierFlag(ecommerce);
+  if (bloqueadoVenta !== undefined)
+    normalized.bloqueadoVenta = normalizeAxSupplierFlag(bloqueadoVenta);
+  if (bloqueadoCompra !== undefined)
+    normalized.bloqueadoCompra = normalizeAxSupplierFlag(bloqueadoCompra);
+  if (normalizeSupplierFrequency && normalized.frecuencia === 'NINGUNO')
+    normalized.frecuencia = null;
+  if (normalized.fechaModificacion) {
+    normalized.fechaModificacion = axDateTimeWithOffset(normalized.fechaModificacion);
+  }
+  return normalized;
+}
+
+function normalizeAxSupplierFlag(flag: boolean | '0' | '1' | null): boolean | null {
+  return typeof flag === 'string' ? flag === '1' : flag;
+}
+
+function rejectDuplicateCodigoArticulo(
+  { productos }: { productos: readonly { codigoArticulo: string }[] },
+  context: z.RefinementCtx,
+): void {
+  const seen = new Map<string, number>();
+  for (const [index, { codigoArticulo }] of productos.entries()) {
+    const firstIndex = seen.get(codigoArticulo);
+    if (firstIndex !== undefined) {
+      context.addIssue({
+        code: 'custom',
+        path: ['productos', index, 'codigoArticulo'],
+        message: `Duplicate codigoArticulo (first occurrence: productos.${firstIndex}.codigoArticulo)`,
+      });
+    } else {
+      seen.set(codigoArticulo, index);
+    }
+  }
+}
 
 export const axSyncStatusSchema = z.enum(['RECIBIDO']);
 export type AxSyncStatus = z.infer<typeof axSyncStatusSchema>;

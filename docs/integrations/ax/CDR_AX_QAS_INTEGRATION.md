@@ -1,212 +1,143 @@
 # CDR PIM — Integración Sismetic / Dynamics AX · QAS
 
-> Guía técnica del contrato API v1.1. La guía operativa entregada al usuario puede tener una
-> versión documental posterior (actualmente v1.2) sin cambiar este contrato de transporte.
+El receptor AX → PIM admite el formato descrito en la **Especificación Técnica de Integración Catálogo** de Sismetic y el contrato AX v1.2. La [guía operativa del 22 de octubre de 2026](./Guia_Pruebas_API_AX_CDR_PIM_QAS_v1.2.pdf) corresponde al contrato anterior, v1.1.
 
-## Estado actual de QAS
+## Recepción de lotes
 
-El receptor AX está habilitado y protegido en QAS. El 22 de octubre de 2026 se volvió a
-validar contra el servicio desplegado:
+Dynamics AX envía los productos y el PIM guarda el lote y sus registros en el buzón antes de responder `202 RECIBIDO`. La aplicación al catálogo maestro corresponde a una etapa posterior y requiere las [confirmaciones de mapeo y precedencia](./NEXT_DB_PHASE.md).
 
-| Prueba                                 | Resultado             |
-| -------------------------------------- | --------------------- |
-| Salud API y dependencia PostgreSQL     | `200`                 |
-| Token de integración válido            | aceptado              |
-| Recepción de un lote                   | `202`                 |
-| Consulta del lote persistido           | `200`                 |
-| Reenvío exacto del mismo lote          | `202` sin duplicación |
-| Mismo `idLote` con contenido diferente | `409`                 |
-| Solicitud sin token                    | `401`                 |
-| Producto con tipo inválido             | `400`                 |
+| Método | Ruta                                          | Uso                              |
+| ------ | --------------------------------------------- | -------------------------------- |
+| POST   | `/api/v1/productos/sincronizar`               | Recibir y guardar un lote AX     |
+| GET    | `/api/v1/productos/sincronizaciones/{idLote}` | Consultar el estado de recepción |
 
-La prueba crea únicamente registros identificables en el buzón AX; no modifica el catálogo
-maestro. Puede repetirse con `pnpm test:ax:qas`: el script solicita el token de manera oculta,
-no lo guarda y no lo imprime. La prueba de `429` se mantiene manual para no afectar a otros
-usuarios de QAS.
+La URL base de QAS es `https://pim-qas.casadelruliman.com`. Ambos endpoints requieren `Authorization: Bearer <token-de-integracion>`. El token de QAS se entrega por canal seguro y se renueva mediante rotación coordinada. Para el POST, envíe JSON UTF-8 con `Content-Type: application/json`. Puede incluir `X-Correlation-Id` con hasta 200 caracteres para rastrear la solicitud.
 
-## Decisión funcional confirmada
+## Formato Sismetic
 
-La integración es de una sola vía:
-
-```text
-Sismetic / Dynamics AX  ──productos──>  CDR PIM
-```
-
-AX envía la información y el PIM la recibe. El PIM no consulta productos desde AX durante
-esta operación y no escribe datos de vuelta hacia AX.
-
-La recepción y la aplicación al catálogo son dos pasos separados. En esta fase el lote se
-valida y se guarda de manera duradera antes de responder `202`. Los productos todavía no se
-mezclan con el catálogo maestro, porque faltan las reglas de precedencia, borrado y campos
-obligatorios que el cliente debe confirmar.
-
-## Endpoints de QAS
-
-| Método | URL                                                                             | Uso                                    |
-| ------ | ------------------------------------------------------------------------------- | -------------------------------------- |
-| POST   | `https://pim-qas.casadelruliman.com/api/v1/productos/sincronizar`               | Recibir y guardar un lote AX           |
-| GET    | `https://pim-qas.casadelruliman.com/api/v1/productos/sincronizaciones/{idLote}` | Consultar que el lote quedó almacenado |
-
-Ambos requieren la credencial de sistema:
-
-```http
-Authorization: Bearer <token-de-integracion>
-Accept: application/json
-Content-Type: application/json
-X-Correlation-Id: <opcional, maximo 200 caracteres>
-```
-
-El token es independiente del login de una persona. Un JWT de usuario no permite invocar
-estos endpoints y el token AX no permite entrar a los endpoints humanos.
-
-## Ejemplo de recepción
+El [JSON de ejemplo](./CDR_PIM_AX_sismetic_ejemplo_lote.json) conserva los datos de la especificación y corrige la llave de apertura del segundo producto y las comillas del texto `CON ABS`.
 
 ```bash
-export AX_TOKEN='...'
-
 curl -sS -i https://pim-qas.casadelruliman.com/api/v1/productos/sincronizar \
   -H "Authorization: Bearer ${AX_TOKEN}" \
   -H 'Content-Type: application/json' \
   -H 'Accept: application/json' \
   -H 'X-Correlation-Id: sismetic-prueba-0001' \
-  --data-binary @- <<'JSON'
-{
-  "idLote": "AX-20261021-000001",
-  "fechaEnvio": "2026-10-21T15:30:00-05:00",
-  "sistemaOrigen": "SISMETIC_AX",
-  "productos": [
-    {
-      "codigoArticulo": "000123",
-      "codigoProveedor": "PRV-001",
-      "codigoUnificador": "UNI-6205",
-      "codigoLinea": "RODAMIENTOS",
-      "tipoAplicacion": "AUTOMOTRIZ",
-      "marca": "SKF",
-      "fechaModificacion": "2026-10-21T15:00:00-05:00"
-    }
-  ]
-}
-JSON
+  --data-binary @docs/integrations/ax/CDR_PIM_AX_sismetic_ejemplo_lote.json
 ```
 
-Respuesta:
+| Campo del lote  | Regla                                                                              |
+| --------------- | ---------------------------------------------------------------------------------- |
+| `fechaEnvio`    | Obligatoria, fecha y hora ISO 8601                                                 |
+| `productos`     | Obligatorio, arreglo de 1 a 100 artículos                                          |
+| `idLote`        | Texto opcional no vacío de hasta 128 caracteres. El PIM lo genera cuando se omite. |
+| `sistemaOrigen` | Opcional, texto de hasta 60 caracteres o `null`                                    |
+
+| Campo de cada producto      | Tipo y regla                                                                 |
+| --------------------------- | ---------------------------------------------------------------------------- |
+| `codigoArticulo`            | Texto obligatorio de hasta 64 caracteres y único dentro del lote             |
+| `fechaModificacion`         | Fecha y hora ISO 8601 obligatoria                                            |
+| `codigoProveedor`           | Texto opcional de hasta 120 caracteres                                       |
+| `codigoUnificador`          | Texto opcional de hasta 120 caracteres                                       |
+| `codigoLinea`               | Código AX de la categoría de nivel 3. Texto opcional de hasta 64 caracteres  |
+| `tipoAplicacion`            | Texto opcional de hasta 60 caracteres                                        |
+| `marca`                     | Texto opcional de hasta 120 caracteres                                       |
+| `categorizacion`            | Texto opcional de hasta 610 caracteres. Use tres niveles separados por `->`. |
+| `frecuencia`                | Texto opcional de hasta 20 caracteres. Admite `NINGUNO`.                     |
+| `ecommerce`                 | Opcional. Admite `true`, `false`, `"1"` o `"0"`.                             |
+| `bloqueadoVenta`            | Opcional. Admite `true`, `false`, `"1"` o `"0"`.                             |
+| `bloqueadoCompra`           | Opcional. Admite `true`, `false`, `"1"` o `"0"`.                             |
+| `especificacionObservacion` | Texto opcional de hasta 1000 caracteres                                      |
+
+- El PIM interpreta las fechas sin zona como hora de Ecuador continental (UTC−05:00). Si la fecha trae `Z` o un offset explícito, usa ese valor.
+- El monitor muestra los tres niveles de `categorizacion` si la ruta está completa y la observación como especificación técnica. Los indicadores `"1"` y `"0"` se muestran como verdadero y falso. El monitor conserva `NINGUNO` como valor recibido. La validación de completitud lo interpreta como `null`.
+- El receptor conserva los valores originales. Si llega una categoría separada o una `especificacionTecnica` explícita junto a los nombres del formato Sismetic, la presentación prefiere los campos v1.2. Use un formato por lote para mantener claro qué campos envía AX.
+- Los códigos `codigoProveedor` y `codigoLinea` se guardan cuando llegan. Si faltan, el lote se recibe y el monitor registra una advertencia. La ruta de categorías por nombre no asigna un código AX.
+
+El receptor reconoce el formato de Sismetic cuando se omite `idLote`, cuando se envía `categorizacion`, `especificacionObservacion` o un indicador `"0"` o `"1"`, o cuando el lote trae solo campos compartidos con v1.2. Si el lote incluye `idLote` y `codigoLinea` y se usan fechas locales, incluya uno de los campos o indicadores propios de Sismetic.
+
+## Confirmación y reintentos
+
+El POST devuelve **HTTP `202 Accepted`** tras guardar el lote. La respuesta de procesamiento `200` o `201` de la especificación describe una etapa posterior. El recibo del lote de ejemplo de Sismetic tiene esta forma.
 
 ```json
 {
-  "idLote": "AX-20261021-000001",
+  "idLote": "AX-AUTO-44191896cbaa49ba72ee9c265d51524e92630c8888bba223eaea98fc2de0b7ff",
   "estado": "RECIBIDO",
-  "registrosRecibidos": 1,
-  "fechaRecepcion": "2026-10-21T20:30:01.123Z",
+  "registrosRecibidos": 2,
+  "fechaRecepcion": "2026-11-30T20:30:01.123Z",
   "correlationId": "sismetic-prueba-0001"
 }
 ```
 
-`RECIBIDO` confirma que el lote y sus registros quedaron guardados en el buzón del PIM. No
-significa que esos valores ya hayan reemplazado información enriquecida en el catálogo.
+Si AX omite `idLote`, el PIM devuelve `AX-AUTO-` seguido del hash SHA-256 del JSON recibido. El cálculo ordena las claves y conserva el orden de los productos y los valores originales. Un reintento del mismo contenido devuelve el mismo `idLote` y la misma `fechaRecepcion` sin duplicar productos en el buzón. Cambiar el contenido sin un `idLote` explícito genera otro identificador.
 
-## Idempotencia
+Si AX indica `idLote`, debe conservarlo junto con la fecha y el contenido al reintentar. Reutilizar el mismo `idLote` con contenido distinto produce `409 CONFLICT`.
 
-- El primer `idLote` válido se guarda de forma atómica.
-- El mismo `idLote` con exactamente el mismo contenido devuelve el recibo original y no
-  duplica filas.
-- El mismo `idLote` con contenido diferente responde `409 CONFLICT`.
+Guarde el `idLote` del `202` y úselo en `GET /api/v1/productos/sincronizaciones/{idLote}`. La consulta devuelve `200`, el estado `RECIBIDO`, la cantidad recibida y los campos `fechaEnvio`, `sistemaOrigen` y `requestHash`. Cada respuesta lleva su identificador de correlación para rastreo.
 
-Por tanto, AX puede reintentar de forma segura cuando no reciba respuesta por un problema de
-red. No debe reciclar identificadores para lotes distintos.
+## Formato AX v1.2
 
-## Consulta de estado
+El [JSON ilustrativo v1.2](./CDR_PIM_AX_v1.2_ejemplo_lote.json) muestra cómo enviar los niveles de categoría por separado, los indicadores como booleanos JSON y las fechas con zona explícita.
 
-```bash
-curl -sS \
-  -H "Authorization: Bearer ${AX_TOKEN}" \
-  https://pim-qas.casadelruliman.com/api/v1/productos/sincronizaciones/AX-20261021-000001
-```
+| Campo           | Tipo         | Regla                                         |
+| --------------- | ------------ | --------------------------------------------- |
+| `idLote`        | Texto        | Obligatorio, no vacío, máximo 128 caracteres  |
+| `fechaEnvio`    | Fecha y hora | Obligatoria, ISO 8601 con `Z` u offset        |
+| `sistemaOrigen` | Texto        | Opcional, admite `null`, máximo 60 caracteres |
+| `productos`     | Lista        | Obligatoria, de 1 a 100 productos             |
 
-Además del recibo devuelve `fechaEnvio`, `sistemaOrigen` y `requestHash`, útiles para verificar
-que se consulta el mismo contenido.
+| Campo de cada producto  | Tipo y máximo | Entrega v1.2                                                                |
+| ----------------------- | ------------- | --------------------------------------------------------------------------- |
+| `codigoArticulo`        | Texto, 64     | Obligatorio, conserva ceros a la izquierda y debe ser único dentro del lote |
+| `codigoProveedor`       | Texto, 120    | Obligatorio                                                                 |
+| `codigoUnificador`      | Texto, 120    | Incluya la clave, con `null` si AX carece del dato                          |
+| `codigoLinea`           | Texto, 64     | Obligatorio, código AX de la categoría de nivel 3                           |
+| `categoriaNivel1`       | Texto, 200    | Nombre de la categoría principal                                            |
+| `categoriaNivel2`       | Texto, 200    | Nombre de la categoría de segundo nivel                                     |
+| `categoriaNivel3`       | Texto, 200    | Nombre de la categoría de tercer nivel                                      |
+| `tipoAplicacion`        | Texto, 60     | `AUTOMOTRIZ`, `INDUSTRIAL` o `AUTOMOTRIZ E INDUSTRIAL`                      |
+| `marca`                 | Texto, 120    | Marca del artículo                                                          |
+| `frecuencia`            | Texto, 20     | Incluya la clave con `X`, `Y`, `Z`, `D`, `N` o `null`                       |
+| `ecommerce`             | Booleano JSON | `true` o `false`                                                            |
+| `bloqueadoVenta`        | Booleano JSON | `true` o `false`                                                            |
+| `bloqueadoCompra`       | Booleano JSON | `true` o `false`                                                            |
+| `especificacionTecnica` | Texto, 1000   | Incluya la clave, con `null` si AX carece del dato                          |
+| `descripcion`           | Texto, 300    | Recomendada como nombre inicial de un SKU nuevo                             |
+| `fechaModificacion`     | Fecha y hora  | ISO 8601 con `Z` u offset                                                   |
 
-## Contrato de entrada
+El transporte exige `codigoArticulo`, `codigoProveedor` y `codigoLinea`. Los demás campos de producto admiten omisión o `null` para compatibilidad con los lotes v1.1. Para preparar una entrega v1.2 completa, use el [JSON Schema de negocio](./CDR_PIM_AX_v1.2_schema.json) con validación de formato `date-time`. La API comprueba además la unicidad de `codigoArticulo` y el tamaño en bytes del cuerpo.
 
-| Campo                           | Regla actual                                                    |
-| ------------------------------- | --------------------------------------------------------------- |
-| `idLote`                        | Obligatorio, no vacío, máximo 128 caracteres                    |
-| `fechaEnvio`                    | ISO-8601 con `Z` u offset                                       |
-| `sistemaOrigen`                 | Opcional                                                        |
-| `productos`                     | Obligatorio, mínimo un registro                                 |
-| `productos[].codigoArticulo`    | String obligatorio; conserva ceros a la izquierda               |
-| `productos[].codigoProveedor`   | String obligatorio                                              |
-| `productos[].codigoUnificador`  | Opcional                                                        |
-| `productos[].codigoLinea`       | String obligatorio                                              |
-| `productos[].tipoAplicacion`    | Opcional mientras se confirma la excepción de plantillas        |
-| `productos[].marca`             | Opcional mientras se confirma la regla final                    |
-| `productos[].fechaModificacion` | ISO-8601 opcional; se conserva, todavía no decide sobrescritura |
+El monitor del PIM registra advertencias si faltan valores de categorías, tipo de aplicación, marca, los tres indicadores booleanos o fecha de modificación. También advierte si se omiten las claves `codigoUnificador`, `frecuencia` o `especificacionTecnica`, o si el tipo de aplicación o la frecuencia están fuera de sus listas. El detalle y el CSV del lote permiten revisar los campos recibidos. Las advertencias no cambian el recibo `202`.
 
-Campos desconocidos se rechazan. El límite técnico actual del cuerpo es 100 KiB y el límite
-operativo temporal es 30 solicitudes por minuto por IP.
+## Respuestas y límites
 
-Los valores de `idLote` de los ejemplos Postman usan GUID para evitar colisiones entre dos
-ejecuciones dentro del mismo segundo. Las pruebas de idempotencia usan variables congeladas:
-no cambie `idLote`, `fechaEnvio` ni el contenido entre el primer envío y el reintento exacto.
+| HTTP | Estado o código          | Caso                                                                         |
+| ---- | ------------------------ | ---------------------------------------------------------------------------- |
+| 202  | `RECIBIDO`               | Lote guardado o reintento con contenido idéntico                             |
+| 200  | `RECIBIDO`               | Consulta de un lote recibido                                                 |
+| 400  | `VALIDATION_FAILED`      | Campos ausentes, desconocidos o inválidos, duplicados o más de 100 productos |
+| 400  | `BAD_REQUEST`            | JSON con sintaxis inválida                                                   |
+| 401  | `UNAUTHORIZED`           | Falta el token de integración o es inválido                                  |
+| 404  | `NOT_FOUND`              | Lote inexistente o receptor deshabilitado                                    |
+| 409  | `CONFLICT`               | Mismo `idLote` con contenido diferente                                       |
+| 413  | `PAYLOAD_TOO_LARGE`      | El cuerpo del POST supera 512 KiB (524 288 bytes)                            |
+| 429  | `TOO_MANY_REQUESTS`      | Se exceden 30 solicitudes por minuto por IP. Incluye `Retry-After`           |
+| 503  | `DEPENDENCY_UNAVAILABLE` | El PIM no pudo confirmar la recepción por una dependencia no disponible      |
 
-### Campos observados que todavía no pertenecen al contrato
+Los errores incluyen `error.correlationId`, además del encabezado `X-Correlation-Id`. En los errores de validación, `error.details.issues` identifica las rutas con problemas. Para un artículo duplicado en la segunda fila, la ruta es `productos.1.codigoArticulo`. El `413` indica el máximo en `error.details.limitBytes`.
 
-Las capturas de Dynamics AX entregadas el 21 de octubre de 2026 muestran además fecha de
-creación, código de aduana, descripción, medidas, frecuencia, homólogo, código OEM, observación
-técnica y una jerarquía de categorías. Esta evidencia sirve para preparar el mapeo, pero no define
-un payload: no confirma nombres JSON, tipos, obligatoriedad, semántica de vacío ni autoridad.
+Ante un `503`, reintente con el mismo contenido. Si el lote llevaba `idLote`, conserve ese valor.
 
-El manifiesto PIM ya reconoce como campos de autoridad ERP `codigo_articulo`,
-`codigo_proveedor`, `codigo_unificador`, los tres niveles de categoría, `linea`,
-`tipo_aplicacion`, `marca`, `frecuencia_articulo`, `ecommerce`, `bloqueado_venta`,
-`bloqueado_compra` y `especificacion_observacion`. Que existan en el manifiesto no autoriza a
-agregarlos silenciosamente al contrato v1.1.
+## Persistencia y seguridad
 
-Si el cliente aprueba campos adicionales, se publicarán en una versión nueva del contrato. En
-particular, medidas deben mapearse por plantilla, y homólogos y OEM deben crear o actualizar sus
-relaciones; no deben convertirse en campos escalares del producto.
+- `ax_inbound_batches` guarda identidad, fechas, fuente, hash, correlación, cantidad y advertencias de contrato.
+- `ax_inbound_records` guarda posición, códigos, fecha de modificación y el JSON validado de cada producto.
 
-## Persistencia
+El token Bearer de QAS es estático y exclusivo de los endpoints de integración. Su renovación se gestiona por rotación coordinada sin endpoint de autenticación. La habilitación productiva requiere acordar la seguridad y conectividad.
 
-- `ax_inbound_batches`: identidad externa, fechas, fuente, hash, correlación y cantidad.
-- `ax_inbound_records`: posición, códigos de búsqueda, fecha de modificación y payload JSON
-  validado de cada producto.
+## Pruebas y artefactos
 
-El payload se conserva para que el mapeo definitivo pueda procesarse después sin pedir a AX
-que reenvíe los lotes ya recibidos.
-
-## Seguridad y habilitación
-
-La ruta responde `404` cuando `AX_INTEGRATION_MODE` está deshabilitado. QAS está activo con:
-
-```text
-AX_INTEGRATION_MODE=inbound
-AX_INTEGRATION_AUTH_MODE=static_bearer
-AX_INTEGRATION_TOKEN=<secreto de al menos 256 bits>
-RATE_LIMIT_INTEGRATION=30
-```
-
-El token estático es una solución temporal de QAS. PRD rechaza esta configuración hasta que
-el cliente confirme el mecanismo M2M definitivo. El valor nunca se registra ni se devuelve.
-
-Estas variables llegan a la definición de tarea de la API desde infraestructura.
-`AX_INTEGRATION_TOKEN` debe residir en AWS Secrets Manager y entrar como secreto de ECS; las otras
-variables son configuración no secreta. El token nunca se registra, se incorpora a Postman, se
-documenta ni se versiona. Si se comparte por chat, correo, ticket o captura, debe rotarse.
-
-## Pendiente del cliente para aplicar al catálogo
-
-1. Correspondencia definitiva de `codigoArticulo` con SKU e identificador ERP.
-2. Qué nombre inicial usar cuando AX no envía nombre y `products.name` es obligatorio.
-3. Prioridad entre un valor AX y un valor enriquecido manualmente en el PIM.
-4. Significado de campo ausente, `null` y cadena vacía.
-5. Regla ante mensajes antiguos según `fechaModificacion`.
-6. Tamaño y frecuencia máximos del lote.
-7. Autenticación M2M y conectividad definitivas para producción.
-
-## Artefactos
-
-- [OpenAPI](./openapi-ax-v1.json)
+- [OpenAPI del transporte](./openapi-ax-v1.json)
 - [Colección Postman](./CDR_AX_QAS.postman_collection.json)
-- [Guía operativa PDF v1.2](./Guia_Pruebas_API_AX_CDR_PIM_QAS_v1.2.pdf)
-- [Decisiones pendientes de aplicación al catálogo](./NEXT_DB_PHASE.md)
-- Prueba automatizada segura: `pnpm test:ax:qas`
+- `pnpm test:ax:qas` comprueba recepción de los formatos Sismetic, v1.2 y v1.1, consulta, idempotencia y errores. Solicita el token de manera oculta y crea lotes identificables en el buzón QAS. La prueba de `429` es manual.

@@ -21,9 +21,7 @@ async function bootstrap(): Promise<void> {
     bodyParser: false,
   });
 
-  // Import previews accept files up to 2,000,000 bytes. Express' 100 KB JSON default would
-  // reject them before contract validation, so only that endpoint gets a 2 MiB ceiling; all
-  // other JSON and URL-encoded routes keep the conservative default.
+  // Routes with larger payloads have individual ceilings before contract validation.
   configureBodyParsers(app);
 
   const env = app.get<ApiEnv>(API_ENV);

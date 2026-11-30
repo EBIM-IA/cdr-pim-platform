@@ -4,6 +4,10 @@ set -euo pipefail
 
 BASE_URL="${AX_QAS_BASE_URL:-https://pim-qas.casadelruliman.com}"
 API_URL="${BASE_URL%/}/api/v1"
+SYNC_URL="$API_URL/productos/sincronizar"
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+EXAMPLE_FILE="$SCRIPT_DIR/../docs/integrations/ax/CDR_PIM_AX_v1.2_ejemplo_lote.json"
+SISMETIC_EXAMPLE_FILE="$SCRIPT_DIR/../docs/integrations/ax/CDR_PIM_AX_sismetic_ejemplo_lote.json"
 
 if [[ "$BASE_URL" != https://* ]]; then
   echo "ERROR: AX_QAS_BASE_URL debe usar HTTPS." >&2
@@ -13,6 +17,13 @@ fi
 for command in curl jq; do
   if ! command -v "$command" >/dev/null 2>&1; then
     echo "ERROR: falta el comando requerido: $command" >&2
+    exit 2
+  fi
+done
+
+for example in "$EXAMPLE_FILE" "$SISMETIC_EXAMPLE_FILE"; do
+  if [[ ! -r "$example" ]]; then
+    echo "ERROR: no se encuentra el lote de ejemplo en $example." >&2
     exit 2
   fi
 done
@@ -79,14 +90,27 @@ request() {
     args+=(--header "Authorization: Bearer $AX_QAS_TOKEN")
   fi
   if [[ -n "$payload" ]]; then
-    args+=(--header 'Content-Type: application/json' --data-binary "$payload")
+    printf '%s' "$payload" >"$TEST_DIR/$name.request"
+    args+=(--header 'Content-Type: application/json' --data-binary "@$TEST_DIR/$name.request")
   fi
 
   curl "${args[@]}" "$url"
 }
 
+assert_validation_issue() {
+  local name="$1"
+  local payload="$2"
+  local field_path="$3"
+  local status
+  status="$(request "$name" POST "$SYNC_URL" yes "$payload")"
+  assert_status "$name" 400 "$status"
+  jq -e --arg field "$field_path" \
+    '.error.code == "VALIDATION_FAILED" and any(.error.details.issues[]; .path == $field)' \
+    "$TEST_DIR/$name.body" >/dev/null
+}
+
 echo "Validando receptor AX en $BASE_URL"
-echo "La prueba creará un lote identificable en el buzón QAS; no modifica el catálogo maestro."
+echo "La prueba creará tres lotes identificables en el buzón de QAS."
 
 HEALTH_CODE="$(request health GET "$API_URL/health/ready" no)"
 assert_status health 200 "$HEALTH_CODE"
@@ -102,38 +126,27 @@ grep -qi '^x-cdr-ax-inbound: true' "$TEST_DIR/auth_check.headers"
 
 BATCH_ID="AX-QAS-SMOKE-$(date -u +%Y%m%d%H%M%S)-$$"
 SENT_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-VALID_PAYLOAD="$(jq -cn \
+VALID_PAYLOAD="$(jq -c \
   --arg idLote "$BATCH_ID" \
   --arg fechaEnvio "$SENT_AT" \
-  '{
-    idLote: $idLote,
-    fechaEnvio: $fechaEnvio,
-    sistemaOrigen: "SISMETIC_AX",
-    productos: [{
-      codigoArticulo: "000123",
-      codigoProveedor: "PRV-001",
-      codigoUnificador: "UNI-6205",
-      codigoLinea: "RODAMIENTOS",
-      tipoAplicacion: "AUTOMOTRIZ",
-      marca: "SKF",
-      fechaModificacion: $fechaEnvio
-    }]
-  }')"
+  '.idLote = $idLote | .fechaEnvio = $fechaEnvio | .productos[].fechaModificacion = $fechaEnvio' \
+  "$EXAMPLE_FILE")"
+VALID_COUNT="$(jq -r '.productos | length' <<<"$VALID_PAYLOAD")"
 
-VALID_CODE="$(request valid POST "$API_URL/productos/sincronizar" yes "$VALID_PAYLOAD")"
-assert_status valid 202 "$VALID_CODE"
-jq -e --arg id "$BATCH_ID" \
-  '.idLote == $id and .estado == "RECIBIDO" and .registrosRecibidos == 1' \
-  "$TEST_DIR/valid.body" >/dev/null
-FIRST_RECEIVED_AT="$(jq -r '.fechaRecepcion' "$TEST_DIR/valid.body")"
+VALID_CODE="$(request valid_v12 POST "$SYNC_URL" yes "$VALID_PAYLOAD")"
+assert_status valid_v12 202 "$VALID_CODE"
+jq -e --arg id "$BATCH_ID" --argjson count "$VALID_COUNT" \
+  '.idLote == $id and .estado == "RECIBIDO" and .registrosRecibidos == $count' \
+  "$TEST_DIR/valid_v12.body" >/dev/null
+FIRST_RECEIVED_AT="$(jq -r '.fechaRecepcion' "$TEST_DIR/valid_v12.body")"
 
 STATUS_CODE="$(request status GET "$API_URL/productos/sincronizaciones/$BATCH_ID" yes)"
 assert_status status 200 "$STATUS_CODE"
-jq -e --arg id "$BATCH_ID" \
-  '.idLote == $id and .estado == "RECIBIDO" and .registrosRecibidos == 1 and (.requestHash | test("^sha256:[0-9a-f]{64}$"))' \
+jq -e --arg id "$BATCH_ID" --argjson count "$VALID_COUNT" \
+  '.idLote == $id and .estado == "RECIBIDO" and .registrosRecibidos == $count and (.requestHash | test("^sha256:[0-9a-f]{64}$"))' \
   "$TEST_DIR/status.body" >/dev/null
 
-RETRY_CODE="$(request retry POST "$API_URL/productos/sincronizar" yes "$VALID_PAYLOAD")"
+RETRY_CODE="$(request retry POST "$SYNC_URL" yes "$VALID_PAYLOAD")"
 assert_status retry 202 "$RETRY_CODE"
 RETRY_RECEIVED_AT="$(jq -r '.fechaRecepcion' "$TEST_DIR/retry.body")"
 if [[ "$RETRY_RECEIVED_AT" != "$FIRST_RECEIVED_AT" ]]; then
@@ -141,33 +154,75 @@ if [[ "$RETRY_RECEIVED_AT" != "$FIRST_RECEIVED_AT" ]]; then
   exit 1
 fi
 
-CONFLICT_PAYLOAD="$(jq -c '.productos[0].marca = "NTN"' <<<"$VALID_PAYLOAD")"
-CONFLICT_CODE="$(request conflict POST "$API_URL/productos/sincronizar" yes "$CONFLICT_PAYLOAD")"
+CONFLICT_PAYLOAD="$(jq -c '.productos[0].ecommerce |= not' <<<"$VALID_PAYLOAD")"
+CONFLICT_CODE="$(request conflict POST "$SYNC_URL" yes "$CONFLICT_PAYLOAD")"
 assert_status conflict 409 "$CONFLICT_CODE"
 jq -e '.error.code == "CONFLICT"' "$TEST_DIR/conflict.body" >/dev/null
 
-NO_TOKEN_CODE="$(request no_token POST "$API_URL/productos/sincronizar" no "$VALID_PAYLOAD")"
+NO_TOKEN_CODE="$(request no_token POST "$SYNC_URL" no "$VALID_PAYLOAD")"
 assert_status no_token 401 "$NO_TOKEN_CODE"
 jq -e '.error.code == "UNAUTHORIZED"' "$TEST_DIR/no_token.body" >/dev/null
 
-INVALID_PAYLOAD="$(jq -cn \
-  --arg idLote "$BATCH_ID-INVALID" \
-  --arg fechaEnvio "$SENT_AT" \
-  '{
-    idLote: $idLote,
-    fechaEnvio: $fechaEnvio,
-    productos: [{
-      codigoArticulo: 123,
-      codigoProveedor: "PRV-001",
-      codigoLinea: "RODAMIENTOS"
-    }]
-  }')"
-INVALID_CODE="$(request invalid_schema POST "$API_URL/productos/sincronizar" yes "$INVALID_PAYLOAD")"
-assert_status invalid_schema 400 "$INVALID_CODE"
-jq -e '.error.code == "VALIDATION_FAILED"' "$TEST_DIR/invalid_schema.body" >/dev/null
+LEGACY_PAYLOAD="$(jq -c '.idLote += "-V11" | .productos |= [.[0] | {
+  codigoArticulo, codigoProveedor, codigoUnificador, codigoLinea, categoriaNivel3,
+  tipoAplicacion, marca, fechaModificacion
+}]' <<<"$VALID_PAYLOAD")"
+LEGACY_CODE="$(request valid_v11 POST "$SYNC_URL" yes "$LEGACY_PAYLOAD")"
+assert_status valid_v11 202 "$LEGACY_CODE"
+jq -e --arg id "$BATCH_ID-V11" \
+  '.idLote == $id and .estado == "RECIBIDO" and .registrosRecibidos == 1' \
+  "$TEST_DIR/valid_v11.body" >/dev/null
+
+SISMETIC_PAYLOAD="$(jq -c --arg article "$BATCH_ID-SISMETIC" \
+  '.productos[0].codigoArticulo = $article' "$SISMETIC_EXAMPLE_FILE")"
+SISMETIC_COUNT="$(jq -r '.productos | length' <<<"$SISMETIC_PAYLOAD")"
+SISMETIC_CODE="$(request valid_sismetic POST "$SYNC_URL" yes "$SISMETIC_PAYLOAD")"
+assert_status valid_sismetic 202 "$SISMETIC_CODE"
+jq -e --argjson count "$SISMETIC_COUNT" \
+  '(.idLote | test("^AX-AUTO-[0-9a-f]{64}$")) and .estado == "RECIBIDO" and .registrosRecibidos == $count' \
+  "$TEST_DIR/valid_sismetic.body" >/dev/null
+SISMETIC_BATCH_ID="$(jq -r '.idLote' "$TEST_DIR/valid_sismetic.body")"
+SISMETIC_RECEIVED_AT="$(jq -r '.fechaRecepcion' "$TEST_DIR/valid_sismetic.body")"
+
+SISMETIC_RETRY_CODE="$(request retry_sismetic POST "$SYNC_URL" yes "$SISMETIC_PAYLOAD")"
+assert_status retry_sismetic 202 "$SISMETIC_RETRY_CODE"
+jq -e --arg id "$SISMETIC_BATCH_ID" --arg received "$SISMETIC_RECEIVED_AT" \
+  '.idLote == $id and .fechaRecepcion == $received' "$TEST_DIR/retry_sismetic.body" >/dev/null
+
+SISMETIC_STATUS_CODE="$(request status_sismetic GET "$API_URL/productos/sincronizaciones/$SISMETIC_BATCH_ID" yes)"
+assert_status status_sismetic 200 "$SISMETIC_STATUS_CODE"
+jq -e --arg id "$SISMETIC_BATCH_ID" --argjson count "$SISMETIC_COUNT" \
+  '.idLote == $id and .estado == "RECIBIDO" and .registrosRecibidos == $count and .fechaEnvio == "2026-09-07T14:30:00.000Z" and .requestHash == ("sha256:" + ($id | sub("^AX-AUTO-"; "")))' \
+  "$TEST_DIR/status_sismetic.body" >/dev/null
+
+assert_validation_issue invalid_code \
+  "$(jq -c '.idLote += "-INVALID" | .productos[0].codigoArticulo = 123' <<<"$VALID_PAYLOAD")" \
+  productos.0.codigoArticulo
+assert_validation_issue invalid_flag \
+  "$(jq -c '.idLote += "-FLAG" | .productos[0].ecommerce = "SI"' <<<"$VALID_PAYLOAD")" \
+  productos.0.ecommerce
+assert_validation_issue invalid_date \
+  "$(jq -c '.idLote += "-DATE" | .productos[0].fechaModificacion |= sub("Z$"; "")' <<<"$VALID_PAYLOAD")" \
+  productos.0.fechaModificacion
+assert_validation_issue sismetic_missing_date \
+  "$(jq -c 'del(.productos[0].fechaModificacion)' <<<"$SISMETIC_PAYLOAD")" \
+  productos.0.fechaModificacion
+assert_validation_issue duplicate_product \
+  "$(jq -c '.idLote += "-DUPLICATE" | .productos[1].codigoArticulo = .productos[0].codigoArticulo' <<<"$VALID_PAYLOAD")" \
+  productos.1.codigoArticulo
+assert_validation_issue too_many_products \
+  "$(jq -c '.idLote += "-COUNT" | .productos[0] as $product | .productos = [range(101) | ("000" + tostring) as $code | $product | .codigoArticulo = $code]' <<<"$VALID_PAYLOAD")" \
+  productos
+
+OVERSIZED_PAYLOAD="$(jq -c '.idLote += "-LARGE" | .sistemaOrigen = ("X" * (512 * 1024))' <<<"$VALID_PAYLOAD")"
+OVERSIZED_CODE="$(request oversized POST "$SYNC_URL" yes "$OVERSIZED_PAYLOAD")"
+assert_status oversized 413 "$OVERSIZED_CODE"
+jq -e '.error.code == "PAYLOAD_TOO_LARGE" and .error.details.limitBytes == 524288 and (.error.correlationId | length > 0)' \
+  "$TEST_DIR/oversized.body" >/dev/null
 
 echo
 echo "Resultado: $PASSED comprobaciones HTTP superadas."
-echo "Lote QAS: $BATCH_ID"
+echo "Lotes QAS v1.2 y v1.1: $BATCH_ID, $BATCH_ID-V11"
+echo "Lote QAS Sismetic: $SISMETIC_BATCH_ID"
 echo "Estado: RECIBIDO; consulta, idempotencia, conflicto y seguridad validados."
 echo "No se probó 429 automáticamente para no afectar a otros usuarios de QAS."

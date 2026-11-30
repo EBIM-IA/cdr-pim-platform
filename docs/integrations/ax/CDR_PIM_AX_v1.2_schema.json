@@ -1,0 +1,66 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Lote AX → CDR PIM v1.2 (validación de negocio)",
+  "description": "Valida la entrega completa v1.2. El servicio conserva compatibilidad con v1.1 y verifica el tamaño en bytes del cuerpo y la unicidad de codigoArticulo dentro del lote.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["idLote", "fechaEnvio", "sistemaOrigen", "productos"],
+  "properties": {
+    "idLote": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "\\S" },
+    "fechaEnvio": { "$ref": "#/$defs/fechaConZona" },
+    "sistemaOrigen": { "type": ["string", "null"], "maxLength": 60 },
+    "productos": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 100,
+      "items": { "$ref": "#/$defs/producto" }
+    }
+  },
+  "$defs": {
+    "fechaConZona": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "(?:Z|[+-][0-9]{2}:[0-9]{2})$"
+    },
+    "producto": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "codigoArticulo",
+        "codigoProveedor",
+        "codigoUnificador",
+        "codigoLinea",
+        "categoriaNivel1",
+        "categoriaNivel2",
+        "categoriaNivel3",
+        "tipoAplicacion",
+        "marca",
+        "frecuencia",
+        "ecommerce",
+        "bloqueadoVenta",
+        "bloqueadoCompra",
+        "especificacionTecnica",
+        "descripcion",
+        "fechaModificacion"
+      ],
+      "properties": {
+        "codigoArticulo": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "\\S" },
+        "codigoProveedor": { "type": "string", "minLength": 1, "maxLength": 120, "pattern": "\\S" },
+        "codigoUnificador": { "type": ["string", "null"], "maxLength": 120 },
+        "codigoLinea": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "\\S" },
+        "categoriaNivel1": { "type": "string", "minLength": 1, "maxLength": 200, "pattern": "\\S" },
+        "categoriaNivel2": { "type": "string", "minLength": 1, "maxLength": 200, "pattern": "\\S" },
+        "categoriaNivel3": { "type": "string", "minLength": 1, "maxLength": 200, "pattern": "\\S" },
+        "tipoAplicacion": { "enum": ["AUTOMOTRIZ", "INDUSTRIAL", "AUTOMOTRIZ E INDUSTRIAL"] },
+        "marca": { "type": "string", "minLength": 1, "maxLength": 120, "pattern": "\\S" },
+        "frecuencia": { "enum": ["X", "Y", "Z", "D", "N", null] },
+        "ecommerce": { "type": "boolean" },
+        "bloqueadoVenta": { "type": "boolean" },
+        "bloqueadoCompra": { "type": "boolean" },
+        "especificacionTecnica": { "type": ["string", "null"], "maxLength": 1000 },
+        "descripcion": { "type": ["string", "null"], "maxLength": 300 },
+        "fechaModificacion": { "$ref": "#/$defs/fechaConZona" }
+      }
+    }
+  }
+}

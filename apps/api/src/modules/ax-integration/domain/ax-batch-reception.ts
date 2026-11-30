@@ -1,72 +1,93 @@
-/**
- * Pure rules of the TEMPORARY QAS reception of an AX batch.
- *
- * Nothing here decides how a product is stored: that is the next, database-backed phase
- * (docs/integrations/ax/NEXT_DB_PHASE.md). These functions only describe what was received.
- */
-
-/** The fields of a received product these rules read. Structural, so the domain stays free of the HTTP contract. */
+/** Fields used to assess completeness of an AX batch during reception. */
 export interface ReceivedAxProduct {
+  readonly codigoProveedor?: string | null;
+  readonly codigoLinea?: string | null;
+  readonly categoriaNivel1?: string | null;
+  readonly categoriaNivel2?: string | null;
+  readonly categoriaNivel3?: string | null;
+  readonly codigoUnificador?: string | null;
   readonly tipoAplicacion?: string | null;
   readonly marca?: string | null;
+  readonly frecuencia?: string | null;
+  readonly ecommerce?: boolean | null;
+  readonly bloqueadoVenta?: boolean | null;
+  readonly bloqueadoCompra?: boolean | null;
+  readonly especificacionTecnica?: string | null;
+  readonly fechaModificacion?: string | null;
 }
 
-export const AxContractWarningCode = {
-  /** v1.1 requires it, but P-05 (template-4 exception) is open: tolerated in the mock. */
-  TIPO_APLICACION_MISSING: 'AX_TIPO_APLICACION_MISSING',
-  /** Same temporary tolerance as tipoAplicacion. */
-  MARCA_MISSING: 'AX_MARCA_MISSING',
-} as const;
-export type AxContractWarningCode =
-  (typeof AxContractWarningCode)[keyof typeof AxContractWarningCode];
-
 export interface AxContractWarning {
-  readonly code: AxContractWarningCode;
+  readonly code: `AX_${string}`;
   /** The open contractual question this tolerance is waiting on. */
-  readonly pendingDecision: string;
+  readonly pendingDecision?: string;
   readonly count: number;
-  /** Zero-based positions in `productos`, capped so a large batch cannot flood the log. */
+  /** A sample of zero-based positions in `productos`. */
   readonly productIndexes: readonly number[];
 }
 
 /** Positions are logged, never product values: the log must not become a copy of the batch. */
 export const MAX_WARNING_INDEXES = 50;
 
-function isAbsent(value: string | null | undefined): boolean {
-  return value === undefined || value === null || value.trim() === '';
+function isAbsent(value: string | boolean | null | undefined): boolean {
+  return value == null || (typeof value === 'string' && value.trim() === '');
 }
 
-export function contractWarnings(products: readonly ReceivedAxProduct[]): AxContractWarning[] {
+export function summarizeContractWarnings(
+  products: readonly ReceivedAxProduct[],
+  lists: { readonly tiposAplicacion: readonly string[]; readonly frecuencias: readonly string[] },
+): { warnings: AxContractWarning[]; warningRecordCount: number } {
   const rules: ReadonlyArray<{
-    code: AxContractWarningCode;
-    pendingDecision: string;
-    missing: (product: ReceivedAxProduct) => boolean;
+    code: AxContractWarning['code'];
+    pendingDecision?: string;
+    matches: (product: ReceivedAxProduct) => boolean;
   }> = [
+    { code: 'AX_CODIGO_PROVEEDOR_MISSING', matches: (p) => isAbsent(p.codigoProveedor) },
+    { code: 'AX_CODIGO_LINEA_MISSING', matches: (p) => isAbsent(p.codigoLinea) },
+    { code: 'AX_CATEGORIA_NIVEL1_MISSING', matches: (p) => isAbsent(p.categoriaNivel1) },
+    { code: 'AX_CATEGORIA_NIVEL2_MISSING', matches: (p) => isAbsent(p.categoriaNivel2) },
+    { code: 'AX_CATEGORIA_NIVEL3_MISSING', matches: (p) => isAbsent(p.categoriaNivel3) },
     {
-      code: AxContractWarningCode.TIPO_APLICACION_MISSING,
+      code: 'AX_TIPO_APLICACION_MISSING',
       pendingDecision: 'P-05',
-      missing: (product) => isAbsent(product.tipoAplicacion),
+      matches: (p) => isAbsent(p.tipoAplicacion),
     },
     {
-      code: AxContractWarningCode.MARCA_MISSING,
+      code: 'AX_MARCA_MISSING',
       pendingDecision: 'P-04/P-05',
-      missing: (product) => isAbsent(product.marca),
+      matches: (p) => isAbsent(p.marca),
+    },
+    { code: 'AX_ECOMMERCE_MISSING', matches: (p) => isAbsent(p.ecommerce) },
+    { code: 'AX_BLOQUEADO_VENTA_MISSING', matches: (p) => isAbsent(p.bloqueadoVenta) },
+    { code: 'AX_BLOQUEADO_COMPRA_MISSING', matches: (p) => isAbsent(p.bloqueadoCompra) },
+    { code: 'AX_FECHA_MODIFICACION_MISSING', matches: (p) => isAbsent(p.fechaModificacion) },
+    { code: 'AX_CODIGO_UNIFICADOR_MISSING', matches: (p) => p.codigoUnificador === undefined },
+    { code: 'AX_FRECUENCIA_MISSING', matches: (p) => p.frecuencia === undefined },
+    {
+      code: 'AX_ESPECIFICACION_TECNICA_MISSING',
+      matches: (p) => p.especificacionTecnica === undefined,
+    },
+    {
+      code: 'AX_TIPO_APLICACION_INVALID',
+      matches: ({ tipoAplicacion }) =>
+        tipoAplicacion != null &&
+        !isAbsent(tipoAplicacion) &&
+        !lists.tiposAplicacion.includes(tipoAplicacion),
+    },
+    {
+      code: 'AX_FRECUENCIA_INVALID',
+      matches: ({ frecuencia }) => frecuencia != null && !lists.frecuencias.includes(frecuencia),
     },
   ];
 
-  return rules.flatMap((rule) => {
-    const indexes = products.flatMap((product, index) => (rule.missing(product) ? [index] : []));
+  const warnedRecords = new Set<number>();
+  const warnings = rules.flatMap(({ matches, ...rule }) => {
+    const indexes = products.flatMap((product, index) => (matches(product) ? [index] : []));
+    for (const index of indexes) warnedRecords.add(index);
     return indexes.length === 0
       ? []
-      : [
-          {
-            code: rule.code,
-            pendingDecision: rule.pendingDecision,
-            count: indexes.length,
-            productIndexes: indexes.slice(0, MAX_WARNING_INDEXES),
-          },
-        ];
+      : [{ ...rule, count: indexes.length, productIndexes: indexes.slice(0, MAX_WARNING_INDEXES) }];
   });
+  return { warnings, warningRecordCount: warnedRecords.size };
 }
 
 /**
