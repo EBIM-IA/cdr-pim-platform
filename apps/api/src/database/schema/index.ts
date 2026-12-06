@@ -5,6 +5,7 @@ import {
 } from '../../modules/catalog-schema/infrastructure/persistence/category-governance.tables';
 import { importExecutions } from '../../modules/imports/infrastructure/persistence/import-executions.tables';
 import { identityModulePolicies } from '../../modules/identity/infrastructure/module-policy.tables';
+import { identityUsers } from '../../modules/identity/infrastructure/identity-users.tables';
 import { catalogHomeSettings } from '../../modules/catalog-schema/infrastructure/persistence/catalog-home-settings.tables';
 import { productTechnicalSheetVisibility } from '../../modules/product-assets/infrastructure/persistence/technical-sheet-visibility.tables';
 import { narvizRequestBudget } from '../../modules/product-assets/infrastructure/persistence/narviz-request-budget.tables';
@@ -67,6 +68,10 @@ import {
   axInboundBatches,
   axInboundRecords,
 } from '../../modules/ax-integration/infrastructure/persistence/ax-integration.tables';
+import {
+  axAlertOutbox,
+  axAlertSettings,
+} from '../../modules/ax-integration/infrastructure/persistence/ax-alerts.tables';
 
 /**
  * Composition root for the database schema.
@@ -84,6 +89,7 @@ export const schema = {
   productTechnicalSheetVisibility,
   narvizRequestBudget,
   identityModulePolicies,
+  identityUsers,
   unifiedCodeRequests,
   catalogParameters,
   reportPreferences,
@@ -101,6 +107,8 @@ export const schema = {
   fileMaintenanceLeases,
   axInboundBatches,
   axInboundRecords,
+  axAlertOutbox,
+  axAlertSettings,
   auditChangeItems,
   auditEntries,
   attributeDefinitions,
@@ -135,6 +143,7 @@ export {
   productTechnicalSheetVisibility,
   narvizRequestBudget,
   identityModulePolicies,
+  identityUsers,
   unifiedCodeRequests,
   catalogParameters,
   reportPreferences,
@@ -151,6 +160,8 @@ export {
   fileMaintenanceLeases,
   axInboundBatches,
   axInboundRecords,
+  axAlertOutbox,
+  axAlertSettings,
   auditChangeItems,
   auditEntries,
   attributeDefinitions,

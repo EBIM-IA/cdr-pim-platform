@@ -8,6 +8,8 @@ export interface ProductListOptions {
   readonly q?: string;
   readonly brand?: string;
   readonly status?: ProductStatus;
+  /** When supplied, constrain reads to those published products and their visible base fields. */
+  readonly ecommerceProductIds?: readonly Uuid[];
 }
 
 /**

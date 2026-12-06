@@ -10,6 +10,7 @@ import { AiModule } from './modules/ai/ai.module';
 import { ApplicationsModule } from './modules/applications/applications.module';
 import { AuditModule } from './modules/audit/audit.module';
 import { AxIntegrationModule } from './modules/ax-integration/ax-integration.module';
+import { AxAlertAdministrationModule } from './modules/ax-alert-administration/ax-alert-administration.module';
 import { CatalogModule } from './modules/catalog/catalog.module';
 import { CatalogSchemaModule } from './modules/catalog-schema/catalog-schema.module';
 import { CodeAffixesModule } from './modules/code-affixes/code-affixes.module';
@@ -136,6 +137,7 @@ import { API_ENV } from './shared/tokens';
     ProductCatalogsModule,
     FileMaintenanceModule,
     AxIntegrationModule,
+    AxAlertAdministrationModule,
     WorkspacesModule,
   ],
   providers: [

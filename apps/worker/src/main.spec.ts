@@ -35,8 +35,13 @@ vi.mock('@cdr/shared', () => ({
 }));
 vi.mock('./health-server', () => ({ startHealthServer: runtime.health }));
 vi.mock('./handlers/import-batch.handler', () => ({ ImportBatchHandler: class {} }));
-vi.mock('./handlers/ai-embedding.handler', () => ({ AiEmbeddingHandler: class {} }));
+vi.mock('./handlers/ai-embedding.handler', () => ({
+  AiEmbeddingHandler: class {
+    startRefresh() {}
+  },
+}));
 vi.mock('./handlers/skeleton-ping.handler', () => ({ SkeletonPingHandler: class {} }));
+vi.mock('./handlers/ax-alert.handler', () => ({ AxAlertHandler: class {} }));
 vi.mock('./runtime/handler-registry', () => ({
   HandlerRegistry: class {
     register() {

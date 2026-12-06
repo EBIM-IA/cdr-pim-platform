@@ -10,6 +10,7 @@ import type {
   AxInboxReceipt,
   AxInboxRepositoryPort,
 } from '../../domain/ports/ax-inbox.repository.port';
+import { axAlertOutbox, axAlertSettings } from './ax-alerts.tables';
 import {
   axInboundBatches,
   axInboundRecords,
@@ -55,6 +56,19 @@ export class DrizzleAxInboxRepository implements AxInboxRepositoryPort {
               payload: product,
             })),
           );
+          if (batch.warningRecordCount > 0) {
+            const [settings] = await transaction
+              .select({ recipients: axAlertSettings.recipients })
+              .from(axAlertSettings)
+              .where(eq(axAlertSettings.id, 'default'));
+            if (settings?.recipients.length) {
+              await transaction.insert(axAlertOutbox).values({
+                batchId: batch.id,
+                queuedAt: batch.receivedAt,
+                recipients: settings.recipients,
+              });
+            }
+          }
           return toReceipt(inserted);
         }
 

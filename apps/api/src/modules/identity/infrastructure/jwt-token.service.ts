@@ -5,6 +5,10 @@ import { UnauthorizedError, newUuid } from '@cdr/shared';
 
 import { API_ENV } from '../../../shared/tokens';
 import { type AuthenticatedActor, assertRole } from '../domain/entities/role';
+import {
+  MANAGED_IDENTITY_REPOSITORY,
+  type ManagedIdentityRepository,
+} from '../domain/ports/managed-identity.port';
 import type {
   AccessTokenClaims,
   IssuedAccessToken,
@@ -14,15 +18,14 @@ import type {
 /**
  * JWT adapter.
  *
- * Only short-lived access tokens exist in this phase. Refresh tokens require a durable user
- * source so roles can be re-read on refresh; issuing one from a static environment account
- * would imply revocation and rotation guarantees the system does not have.
+ * Managed sessions are checked against account state on each authenticated request.
  */
 @Injectable()
 export class JwtTokenService implements TokenServicePort {
   constructor(
     private readonly jwt: JwtService,
     @Inject(API_ENV) private readonly env: ApiEnv,
+    @Inject(MANAGED_IDENTITY_REPOSITORY) private readonly managedUsers?: ManagedIdentityRepository,
   ) {}
 
   async issue(actor: AuthenticatedActor): Promise<IssuedAccessToken> {
@@ -30,6 +33,7 @@ export class JwtTokenService implements TokenServicePort {
       sub: actor.id,
       email: actor.email,
       roles: [...actor.roles],
+      sessionVersion: actor.sessionVersion,
     };
 
     // `@nestjs/jwt` types `expiresIn` as the `ms` library's template-literal union, which
@@ -49,7 +53,25 @@ export class JwtTokenService implements TokenServicePort {
   }
 
   async verifyAccessToken(token: string): Promise<AuthenticatedActor> {
-    return this.verify(token, this.env.JWT_ACCESS_SECRET);
+    const actor = await this.verify(token, this.env.JWT_ACCESS_SECRET);
+    if (this.env.AUTH_MODE === 'local') {
+      if (actor.sessionVersion !== undefined)
+        throw new UnauthorizedError('Invalid or expired token');
+      return actor;
+    }
+    const version = actor.sessionVersion;
+    if (
+      !this.managedUsers ||
+      version === undefined ||
+      !Number.isSafeInteger(version) ||
+      version < 1 ||
+      !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/iu.test(actor.id)
+    ) {
+      throw new UnauthorizedError('Invalid or expired token');
+    }
+    const current = await this.managedUsers.activeSession(actor.id, version);
+    if (!current) throw new UnauthorizedError('Invalid or expired token');
+    return { id: current.id, email: current.email, roles: [current.role], sessionVersion: version };
   }
 
   private async verify(token: string, secret: string): Promise<AuthenticatedActor> {
@@ -70,6 +92,7 @@ export class JwtTokenService implements TokenServicePort {
         id: payload.sub,
         email: payload.email,
         roles: payload.roles.map((role) => assertRole(role)),
+        ...(payload.sessionVersion === undefined ? {} : { sessionVersion: payload.sessionVersion }),
       };
     } catch (error) {
       // Never surface the library's reason ("jwt expired", "invalid signature"): it tells

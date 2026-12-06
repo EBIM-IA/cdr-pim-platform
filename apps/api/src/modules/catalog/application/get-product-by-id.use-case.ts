@@ -1,7 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { NotFoundError, assertUuid } from '@cdr/shared';
+import { NotFoundError, assertUuid, type Uuid } from '@cdr/shared';
 
-import type { Product } from '../domain/entities/product';
+import { ProductStatus, type Product } from '../domain/entities/product';
 import {
   PRODUCT_REPOSITORY,
   type ProductRepositoryPort,
@@ -17,10 +17,13 @@ import {
 export class GetProductByIdUseCase {
   constructor(@Inject(PRODUCT_REPOSITORY) private readonly products: ProductRepositoryPort) {}
 
-  async execute(rawId: string): Promise<Product> {
-    const id = assertUuid(rawId, 'productId');
+  async execute(rawId: string, ecommerceProductIds?: readonly Uuid[]): Promise<Product> {
+    const id = assertUuid(ecommerceProductIds ? rawId.toLowerCase() : rawId, 'productId');
+    if (ecommerceProductIds && !ecommerceProductIds.includes(id)) {
+      throw new NotFoundError('Product', rawId);
+    }
     const product = await this.products.findById(id);
-    if (!product) {
+    if (!product || (ecommerceProductIds && product.status !== ProductStatus.Published)) {
       throw new NotFoundError('Product', rawId);
     }
     return product;

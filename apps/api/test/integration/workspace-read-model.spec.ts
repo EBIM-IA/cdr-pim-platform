@@ -323,7 +323,7 @@ describe('PostgresWorkspaceReadModel', () => {
           values: expect.objectContaining({
             configured: false,
             state: 'Recepción deshabilitada en este entorno',
-            dependency: expect.stringContaining('mapeo actualizado de los dos campos'),
+            dependency: expect.stringContaining('diccionario y el envío de categorías'),
           }),
         }),
         expect.objectContaining({
@@ -339,6 +339,13 @@ describe('PostgresWorkspaceReadModel', () => {
             configured: false,
             state: 'Configuración pendiente',
             dependency: expect.stringContaining('credencial de Narviz'),
+          }),
+        }),
+        expect.objectContaining({
+          id: 'ecommerce-catalog',
+          values: expect.objectContaining({
+            configured: false,
+            state: 'Pendiente de habilitar en QAS',
           }),
         }),
         expect.objectContaining({
@@ -375,6 +382,8 @@ describe('PostgresWorkspaceReadModel', () => {
     );
 
     const integrations = await configured.read('integrations', actor);
+
+    expect(integrations.rows.map((row) => row.id)).not.toContain('orders');
 
     expect(integrations.rows).toEqual(
       expect.arrayContaining([

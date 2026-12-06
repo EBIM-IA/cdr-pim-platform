@@ -110,6 +110,14 @@ El transporte exige `codigoArticulo`, `codigoProveedor` y `codigoLinea`. Los dem
 
 El monitor del PIM registra advertencias si faltan valores de categorías, tipo de aplicación, marca, los tres indicadores booleanos o fecha de modificación. También advierte si se omiten las claves `codigoUnificador`, `frecuencia` o `especificacionTecnica`, o si el tipo de aplicación o la frecuencia están fuera de sus listas. El detalle y el CSV del lote permiten revisar los campos recibidos. Las advertencias no cambian el recibo `202`.
 
+### Alertas por correo
+
+En **Integraciones → Monitor de integraciones → Alertas de recepción AX**, Administración configura los correos destinatarios. La lista empieza vacía. Al activar el envío para Casa del Rulimán, añade el buzón de Sistemas confirmado por el cliente. El panel muestra los avisos pendientes, aceptados por el proveedor de correo y rechazados de forma definitiva.
+
+Un lote aceptado con advertencias genera un aviso durable cuando ya tiene destinatarios configurados. Los lotes aceptados con la lista vacía quedan en el monitor y activar la lista aplica a las nuevas recepciones. La respuesta `202` se emite tras guardar el lote y, cuando corresponde, el aviso, antes de publicarlo en SQS. El mensaje indica el lote, el identificador de correlación, cuántos registros se recibieron y cuántos presentan advertencias. El detalle de los productos y los errores HTTP se revisan por los canales existentes.
+
+Para activar el envío, configura la cola SQS y las variables `PIM_EMAIL_API_URL`, `PIM_EMAIL_API_KEY` y `PIM_EMAIL_FROM` en la API y el worker. El token se inyecta desde el almacén de secretos. El endpoint de correo debe ser compatible con la [API Emails de Resend](https://resend.com/docs/api-reference/emails/send-email) y conservar claves idempotentes al menos 24 horas. Los avisos ya registrados conservan sus destinatarios durante los reintentos. Si un aviso sigue pendiente de confirmación después de la ventana de reintentos, revisa primero la cola de mensajes fallidos de SQS y los logs del worker usando el identificador de correlación.
+
 ## Respuestas y límites
 
 | HTTP | Estado o código          | Caso                                                                         |

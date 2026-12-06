@@ -20,11 +20,10 @@ import { DOCUMENT_EXTRACTION_PROVIDER } from './domain/ports/document-extraction
 import { AI_DOCUMENT_POLICY } from './domain/ports/ai-policy.port';
 import { EMBEDDING_PROVIDER } from './domain/ports/embedding-provider.port';
 import { TEXT_GENERATION_PROVIDER } from './domain/ports/text-generation-provider.port';
+import { createEmbeddingProvider } from './infrastructure/embedding-provider.factory';
 import { FakeDocumentExtractionAdapter } from './infrastructure/fake/fake-document-extraction.adapter';
-import { FakeEmbeddingAdapter } from './infrastructure/fake/fake-embedding.adapter';
 import { FakeTextGenerationAdapter } from './infrastructure/fake/fake-text-generation.adapter';
 import { OpenAiDocumentExtractionAdapter } from './infrastructure/openai/openai-document-extraction.adapter';
-import { OpenAiEmbeddingAdapter } from './infrastructure/openai/openai-embedding.adapter';
 import { OpenAiTextGenerationAdapter } from './infrastructure/openai/openai-text-generation.adapter';
 import { createOpenAiClient } from './infrastructure/openai/openai.client';
 import { AiController } from './presentation/ai.controller';
@@ -60,19 +59,7 @@ import { AiController } from './presentation/ai.controller';
     {
       provide: EMBEDDING_PROVIDER,
       inject: [API_ENV],
-      useFactory: (env: ApiEnv) =>
-        resolveAiCapabilityProviders(env).embeddings === 'openai'
-          ? new OpenAiEmbeddingAdapter(
-              createOpenAiClient({
-                apiKey: env.OPENAI_API_KEY as string,
-                ...(env.OPENAI_BASE_URL ? { baseUrl: env.OPENAI_BASE_URL } : {}),
-                timeoutMs: env.OPENAI_TIMEOUT_MS,
-                maxRetries: env.OPENAI_MAX_RETRIES,
-              }),
-              env.AI_EMBEDDING_MODEL,
-              env.AI_EMBEDDING_DIMENSIONS,
-            )
-          : new FakeEmbeddingAdapter('fake-embedding-v1', env.AI_EMBEDDING_DIMENSIONS),
+      useFactory: createEmbeddingProvider,
     },
     {
       provide: TEXT_GENERATION_PROVIDER,

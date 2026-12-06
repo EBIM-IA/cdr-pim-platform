@@ -43,7 +43,25 @@ const apiOnlySchema = z.object({
    * local/test: allowed. qas: allowed only with ALLOW_LOCAL_AUTH_IN_QAS=true, a temporary
    * and explicit opt-in until the corporate IdP exists. prd: never, whatever the flag says.
    */
-  AUTH_MODE: z.enum(['local']).default('local'),
+  AUTH_MODE: z.enum(['local', 'managed']).default('local'),
+  AUTH_TOTP_ENCRYPTION_KEY: z
+    .string()
+    .regex(/^[0-9a-f]{64}$/iu)
+    .optional(),
+  AUTH_MANAGED_CORPORATE_DOMAINS: z
+    .string()
+    .transform((value) => [
+      ...new Set(
+        value
+          .split(',')
+          .map((domain) => domain.trim().toLowerCase())
+          .filter(Boolean),
+      ),
+    ])
+    .pipe(
+      z.array(z.string().regex(/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/u)).min(1),
+    )
+    .optional(),
   ALLOW_LOCAL_AUTH_IN_QAS: booleanEnv(false),
   AUTH_LOCAL_USER_ID: z.string().min(1).max(120).optional(),
   AUTH_LOCAL_EMAIL: z.string().email().max(254).optional(),
@@ -107,6 +125,15 @@ const apiOnlySchema = z.object({
   ECOMMERCE_IMAGES_TOKEN: z
     .string()
     .regex(/^[A-Za-z0-9._~+/-]+=*$/u, 'must be a valid Bearer token')
+    .optional(),
+
+  /** Technical consumer for an explicitly approved catalog subset in QAS. */
+  ECOMMERCE_QAS_EMAIL: z.email().max(254).toLowerCase().optional(),
+  ECOMMERCE_QAS_PASSWORD: z.string().min(32).max(1_024).optional(),
+  ECOMMERCE_QAS_PRODUCT_IDS: z
+    .string()
+    .transform((value) => [...new Set(value.split(',').map((id) => id.trim().toLowerCase()))])
+    .pipe(z.array(z.uuid()).min(1))
     .optional(),
 
   QUEUE_DRIVER: queueDriverSchema.default('memory'),
@@ -279,6 +306,35 @@ export const apiEnvSchema = baseEnvSchema
         message: 'is required when ECOMMERCE_IMAGES_TOKEN is configured',
       });
     }
+    const ecommerceQasKeys = [
+      'ECOMMERCE_QAS_EMAIL',
+      'ECOMMERCE_QAS_PASSWORD',
+      'ECOMMERCE_QAS_PRODUCT_IDS',
+    ] as const;
+    if (ecommerceQasKeys.some((key) => env[key] !== undefined)) {
+      for (const key of ecommerceQasKeys) {
+        if (env.APP_ENV !== 'qas' || env[key] === undefined) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: [key],
+            message:
+              env.APP_ENV !== 'qas'
+                ? 'is only allowed in qas'
+                : 'is required for QAS ecommerce access',
+          });
+        }
+      }
+      if (
+        env.ECOMMERCE_QAS_EMAIL &&
+        env.ECOMMERCE_QAS_EMAIL === env.AUTH_LOCAL_EMAIL?.toLowerCase()
+      ) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['ECOMMERCE_QAS_EMAIL'],
+          message: 'must differ from the configured QAS human account',
+        });
+      }
+    }
     // One variable per check, in this exact shape: cdr-pim-infrastructure derives its
     // conditional requirements from it (scripts/check-platform-contract.py).
     if (env.AUTH_MODE === 'local' && !env.AUTH_LOCAL_USER_ID) {
@@ -307,6 +363,20 @@ export const apiEnvSchema = baseEnvSchema
         code: z.ZodIssueCode.custom,
         path: ['AUTH_LOCAL_ROLES'],
         message: 'is required when AUTH_MODE=local',
+      });
+    }
+    if (env.AUTH_MODE === 'managed' && !env.AUTH_TOTP_ENCRYPTION_KEY) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['AUTH_TOTP_ENCRYPTION_KEY'],
+        message: 'is required when AUTH_MODE=managed',
+      });
+    }
+    if (env.AUTH_MODE === 'managed' && !env.AUTH_MANAGED_CORPORATE_DOMAINS) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['AUTH_MANAGED_CORPORATE_DOMAINS'],
+        message: 'is required when AUTH_MODE=managed',
       });
     }
     // Local static credentials are only a development bridge. PRD refuses them outright; QAS

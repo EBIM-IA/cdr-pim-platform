@@ -691,6 +691,7 @@ export function ReferenceWorkspace({
           <IntegrationsReferenceView
             workspace={workspace}
             view={active.id as 'sources' | 'monitor' | 'batches'}
+            canManageAlerts={actor?.capabilities.includes('administration:manage') ?? false}
           />
         ) : definition.slug === 'administration' &&
           (active.id === 'users' || active.id === 'roles') ? (

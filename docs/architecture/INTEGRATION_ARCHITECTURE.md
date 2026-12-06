@@ -23,26 +23,22 @@ graph LR
     imageAdapter --> imagePort[["EcommerceImageSourcePort"]]
     imagePort --> images["PIM image lookup and import"]
 
-    pub --> ordport[["OrderChannelPublisherPort"]]
-    ordport --> oa["OrdersPublisherAdapter<br/><i>stub</i>"]
-    oa --> orders[Order-taking app]
 ```
 
 ## Status — and what is blocking each one
 
-| Integration             | Port                           | Adapter                                           | Blocked on                                                         |
-| ----------------------- | ------------------------------ | ------------------------------------------------- | ------------------------------------------------------------------ |
-| Dynamics AX pull        | `ErpProductSourcePort` ✅      | Legacy stub; not used by the confirmed direction  | Kept only until ADR-008 is superseded                              |
-| AX inbound v1.1         | `AxInboxRepositoryPort` ✅     | Persistent PostgreSQL inbox + M2M REST controller | Catalog mapping, production M2M and VPN                            |
-| AX PUSH mock            | `AxMockBatchStorePort` ✅      | Local-only, volatile simulator (`draft-0`)        | Retained for isolated developer tests                              |
-| PrestaShop publication  | `CommercePublisherPort` ✅     | Stub that throws                                  | Consumer contract, identities, field mapping and publication rules |
-| Narviz ecommerce images | `EcommerceImageSourcePort` ✅  | HTTPS lookup, batch lookup and verified downloads | Narviz Bearer token and SKU reconciliation before the initial load |
-| Order-taking app        | `OrderChannelPublisherPort` ✅ | Stub that throws                                  | Which system it is, and whether it has an API                      |
-| OpenAI                  | 3 ports ✅                     | Implemented + deterministic fakes                 | Nothing — an API key switches it on                                |
-| S3                      | `ObjectStoragePort` ✅         | Implemented (`S3StorageAdapter`) + in-memory      | Nothing                                                            |
-| SQS                     | `QueuePort` ✅                 | Implemented (`SqsQueueAdapter`) + in-memory       | Nothing                                                            |
+| Integration             | Port                          | Adapter                                           | Blocked on                                                         |
+| ----------------------- | ----------------------------- | ------------------------------------------------- | ------------------------------------------------------------------ |
+| Dynamics AX pull        | `ErpProductSourcePort` ✅     | Legacy stub; not used by the confirmed direction  | Kept only until ADR-008 is superseded                              |
+| AX inbound v1.1         | `AxInboxRepositoryPort` ✅    | Persistent PostgreSQL inbox + M2M REST controller | Catalog mapping, production M2M and VPN                            |
+| AX PUSH mock            | `AxMockBatchStorePort` ✅     | Local-only, volatile simulator (`draft-0`)        | Retained for isolated developer tests                              |
+| PrestaShop publication  | `CommercePublisherPort` ✅    | Stub that throws                                  | Consumer contract, identities, field mapping and publication rules |
+| Narviz ecommerce images | `EcommerceImageSourcePort` ✅ | HTTPS lookup, batch lookup and verified downloads | Narviz Bearer token and SKU reconciliation before the initial load |
+| OpenAI                  | 3 ports ✅                    | Implemented + deterministic fakes                 | Nothing — an API key switches it on                                |
+| S3                      | `ObjectStoragePort` ✅        | Implemented (`S3StorageAdapter`) + in-memory      | Nothing                                                            |
+| SQS                     | `QueuePort` ✅                | Implemented (`SqsQueueAdapter`) + in-memory       | Nothing                                                            |
 
-The three stubs **throw a documented `DependencyUnavailableError`** rather than returning
+The stubs **throw a documented `DependencyUnavailableError`** rather than returning
 empty results. Silence would be worse: an adapter that quietly returns nothing looks like
 "the ERP has no changes" and hides a missing integration for weeks.
 
@@ -126,18 +122,16 @@ None of this is invented. Each item blocks a specific piece of work.
 4. Network location — internal (VPN) or internet-reachable.
 5. Behaviour when a product is unpublished in the PIM.
 
+Narviz can use the existing product and search routes with a dedicated QAS account and an approved
+set of product UUIDs. See the [catalog consumption guide](../integrations/narviz/CONSUMO_CATALOGO_QAS.md)
+for the test scope and the remaining requirements for the production channel.
+
 ### Narviz image migration
 
 The Narviz bridge supplies existing ecommerce photos for the initial migration to the PIM. The API
 uses the configured URL and Bearer credential to look up exact SKU references and verify the
 downloaded content before storing photos as PIM assets. The teams will reconcile SKU associations and
 galleries before PrestaShop switches to PIM images. See the [Narviz setup and verification guide](../integrations/narviz/IMAGENES_ECOMMERCE.md).
-
-### Order-taking application
-
-1. Which system it is.
-2. Whether it exposes an API or expects a file drop.
-3. Its product model, and whether it can represent equivalences.
 
 ## The job envelope
 

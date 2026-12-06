@@ -6,6 +6,7 @@ import { CatalogModule } from '../catalog/catalog.module';
 import { CatalogSchemaModule } from '../catalog-schema/catalog-schema.module';
 import { EquivalencesModule } from '../equivalences/equivalences.module';
 import { IndexProductUseCase } from './application/index-product.use-case';
+import { SearchEcommerceCatalogUseCase } from './application/search-ecommerce-catalog.use-case';
 import { SemanticSearchUseCase } from './application/semantic-search.use-case';
 import { PRODUCT_SEARCH_READ_MODEL } from './domain/ports/product-search-read-model.port';
 import { PRODUCT_VECTOR_INDEX } from './domain/ports/product-vector-index.port';
@@ -25,6 +26,7 @@ import { SearchController } from './presentation/search.controller';
     { provide: PRODUCT_VECTOR_INDEX, useClass: DrizzleProductVectorIndex },
     { provide: PRODUCT_SEARCH_READ_MODEL, useClass: CompositeProductSearchReadModel },
     SemanticSearchUseCase,
+    SearchEcommerceCatalogUseCase,
     IndexProductUseCase,
   ],
   exports: [PRODUCT_VECTOR_INDEX, IndexProductUseCase],

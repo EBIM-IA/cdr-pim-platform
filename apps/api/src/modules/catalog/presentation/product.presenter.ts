@@ -1,6 +1,7 @@
 import type { ProductDto } from '@cdr/contracts';
 
 import type { Product } from '../domain/entities/product';
+import { ProductIdentifierType } from '../domain/entities/product-identifier';
 
 /**
  * Domain aggregate -> wire DTO.
@@ -23,5 +24,16 @@ export function toProductDto(product: Product): ProductDto {
     })),
     createdAt: snapshot.createdAt.toISOString(),
     updatedAt: snapshot.updatedAt.toISOString(),
+  };
+}
+
+export function toEcommerceProductDto(product: Product): ProductDto {
+  const value = toProductDto(product);
+  return {
+    ...value,
+    description: null,
+    identifiers: value.identifiers.filter(
+      (identifier) => identifier.type === ProductIdentifierType.Sku,
+    ),
   };
 }

@@ -6,17 +6,21 @@ import { useEffect, useState, type FormEvent } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { IdentityEnrollmentForm } from '@/components/identity-enrollment-form';
 import { loginFailureMessage } from '@/lib/auth';
 
 interface LoginFormProps {
   returnTo: string;
+  managed?: boolean;
 }
 
-export function LoginForm({ returnTo }: LoginFormProps) {
+export function LoginForm({ returnTo, managed = false }: LoginFormProps) {
   const router = useRouter();
   const [pending, setPending] = useState(false);
   const [hydrated, setHydrated] = useState(false);
   const [error, setError] = useState('');
+  const [enrolling, setEnrolling] = useState(false);
+  const [enrolled, setEnrolled] = useState(false);
 
   useEffect(() => {
     setHydrated(true);
@@ -35,11 +39,16 @@ export function LoginForm({ returnTo }: LoginFormProps) {
         body: JSON.stringify({
           email: data.get('email'),
           password: data.get('password'),
+          ...(managed ? { totpCode: data.get('totpCode') } : {}),
           returnTo,
         }),
       });
       if (!response.ok) {
-        setError(loginFailureMessage(response.status));
+        setError(
+          managed && response.status === 401
+            ? 'Revisa el correo, la contraseña y el código de tu aplicación autenticadora.'
+            : loginFailureMessage(response.status),
+        );
         return;
       }
 
@@ -54,6 +63,19 @@ export function LoginForm({ returnTo }: LoginFormProps) {
       setPending(false);
     }
   };
+
+  if (enrolling) {
+    return (
+      <IdentityEnrollmentForm
+        onCancel={() => setEnrolling(false)}
+        onComplete={() => {
+          setEnrolling(false);
+          setEnrolled(true);
+          setError('');
+        }}
+      />
+    );
+  }
 
   return (
     <form method="post" className="mt-4" onSubmit={submit}>
@@ -72,6 +94,29 @@ export function LoginForm({ returnTo }: LoginFormProps) {
           disabled={pending || !hydrated}
         />
       </div>
+
+      {managed ? (
+        <label className="my-4 grid gap-1.5 text-xs font-medium text-muted-foreground">
+          Código de tu aplicación autenticadora
+          <Input
+            name="totpCode"
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            pattern="[0-9]{6}"
+            minLength={6}
+            maxLength={6}
+            className="h-10 rounded-md text-xs"
+            required
+            disabled={pending || !hydrated}
+          />
+        </label>
+      ) : null}
+
+      {enrolled ? (
+        <p className="mb-3 text-xs" role="status">
+          Tu acceso está listo. Ingresa con tu contraseña y un código nuevo de la aplicación.
+        </p>
+      ) : null}
 
       <div className="my-4">
         <label
@@ -108,6 +153,16 @@ export function LoginForm({ returnTo }: LoginFormProps) {
         {pending ? <LoaderCircle aria-hidden="true" className="size-4 animate-spin" /> : null}
         {pending ? 'Validando acceso…' : 'Iniciar sesión'}
       </Button>
+      {managed ? (
+        <Button
+          type="button"
+          variant="ghost"
+          className="mt-2 w-full text-xs"
+          onClick={() => setEnrolling(true)}
+        >
+          Activar o recuperar acceso
+        </Button>
+      ) : null}
     </form>
   );
 }

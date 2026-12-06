@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Post } from '@nestjs/common';
+import { Body, Controller, Get, Header, HttpCode, Inject, Post } from '@nestjs/common';
 import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import {
   type AuthMeResponse,
@@ -13,9 +13,11 @@ import {
 import { openApiSchema } from '../../../shared/http/openapi';
 import { ZodValidationPipe } from '../../../shared/http/zod-validation.pipe';
 import { RateLimit } from '../../../shared/http/rate-limit';
+import { AllowEcommerceRead } from '../../../shared/http/ecommerce-read.decorator';
 import { ModulePolicyUseCase } from '../application/module-policy.use-case';
 import { AuthenticateUseCase } from '../application/authenticate.use-case';
 import { type AuthenticatedActor, Capability, capabilitiesForActor } from '../domain/entities/role';
+import { ECOMMERCE_ACCESS, type EcommerceAccessPort } from '../domain/ports/ecommerce-access.port';
 import { CurrentActor, Public, RequireCapabilities } from './decorators/auth.decorators';
 
 @ApiTags('identity')
@@ -25,22 +27,27 @@ export class AuthController {
   constructor(
     private readonly authenticate: AuthenticateUseCase,
     private readonly policies: ModulePolicyUseCase,
+    @Inject(ECOMMERCE_ACCESS) private readonly ecommerceAccess?: EcommerceAccessPort,
   ) {}
 
   @Public()
   @RateLimit('login')
   @Post('login')
   @HttpCode(200)
-  @ApiOperation({ summary: 'Authenticate with the configured local development account' })
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({ summary: 'Authenticate with the configured identity provider' })
   @ApiOkResponse({ schema: openApiSchema(loginResponseSchema) })
   async login(
     @Body(new ZodValidationPipe(loginRequestSchema)) body: LoginRequest,
   ): Promise<LoginResponse> {
+    const ecommerce = await this.ecommerceAccess?.authenticate(body);
+    if (ecommerce) return { ...ecommerce, actor: toActorDto(ecommerce.actor) };
     const result = await this.authenticate.execute(body);
     return { ...result, actor: toActorDto(await this.policies.resolve(result.actor)) };
   }
 
   @Get('me')
+  @AllowEcommerceRead()
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Return the actor represented by the access token' })
   @ApiOkResponse({ schema: openApiSchema(authMeResponseSchema) })

@@ -12,6 +12,7 @@
     "test:watch": "vitest --config vitest.config.ts",
     "test:integration": "dotenv -e ../../.env -- vitest run --config vitest.integration.config.ts",
     "db:migrate": "dotenv -e ../../.env -- tsx src/database/migrate.cli.ts",
+    "identity:provision": "dotenv -e ../../.env -- tsx src/database/provision-identity.cli.ts",
     "db:seed:demo": "dotenv -e ../../.env -- tsx src/database/seed-demo.cli.ts",
     "clean": "rm -rf dist .turbo coverage",
     "db:new": "tsx src/database/new-migration.cli.ts"
@@ -57,6 +58,14 @@
     "vitest": "^4.1.11"
   },
   "exports": {
+    "./ax-alert-worker": {
+      "types": "./dist/workers/ax-alert.runtime.d.ts",
+      "default": "./dist/workers/ax-alert.runtime.js"
+    },
+    "./embedding-worker": {
+      "types": "./dist/workers/embedding.runtime.d.ts",
+      "default": "./dist/workers/embedding.runtime.js"
+    },
     "./import-worker": {
       "types": "./dist/workers/import-batch.runtime.d.ts",
       "default": "./dist/workers/import-batch.runtime.js"
@@ -67,6 +76,12 @@
   ],
   "typesVersions": {
     "*": {
+      "ax-alert-worker": [
+        "./dist/workers/ax-alert.runtime.d.ts"
+      ],
+      "embedding-worker": [
+        "./dist/workers/embedding.runtime.d.ts"
+      ],
       "import-worker": [
         "dist/workers/import-batch.runtime.d.ts"
       ]

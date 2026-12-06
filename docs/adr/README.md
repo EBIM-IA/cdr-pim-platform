@@ -26,3 +26,5 @@ and update the status of the old one — never edit history.
 | [016](./ADR-016-file-scanning-and-object-retention.md)          | Malware scanning and 30-day object retention            | Accepted |
 | [017](./ADR-017-shared-import-worker-runtime.md)                | Shared import runtime in the SQS worker                 | Accepted |
 | [018](./ADR-018-worker-database-secret-and-promotion.md)        | Worker database secret and verified promotion           | Accepted |
+| [019](./ADR-019-managed-pim-identity.md)                        | Managed PIM accounts and TOTP                           | Proposed |
+| [020](./ADR-020-embedding-worker-runtime.md)                    | Shared runtime for embedding indexing                   | Accepted |

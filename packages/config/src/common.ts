@@ -34,6 +34,14 @@ export const baseEnvSchema = z.object({
   LOG_LEVEL: logLevelSchema.default('info'),
   /** Populated by CI with the git SHA; surfaced on /health/live for traceability. */
   APP_VERSION: z.string().default('0.0.0-local'),
+  PIM_EMAIL_API_URL: z
+    .url()
+    .refine((value) => /^https:\/\/[^/?#@\\\s]+\/[^?#]*$/u.test(value), {
+      message: 'must be an HTTPS endpoint without credentials, query or fragment',
+    })
+    .optional(),
+  PIM_EMAIL_API_KEY: z.string().trim().regex(/^\S+$/u).optional(),
+  PIM_EMAIL_FROM: z.email().optional(),
 });
 
 /** Where async messages actually go. `memory` is for unit tests only. */

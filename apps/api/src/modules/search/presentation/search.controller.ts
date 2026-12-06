@@ -10,10 +10,12 @@ import {
 import { openApiSchema } from '../../../shared/http/openapi';
 import { RequireCapabilities } from '../../../shared/http/capability.decorator';
 import { CurrentActor } from '../../../shared/http/current-actor.decorator';
+import { AllowEcommerceRead } from '../../../shared/http/ecommerce-read.decorator';
 import { RateLimit } from '../../../shared/http/rate-limit';
 import { ZodValidationPipe } from '../../../shared/http/zod-validation.pipe';
 import { type AuthenticatedActor, Capability } from '../../identity/domain/entities/role';
 import { IndexProductUseCase } from '../application/index-product.use-case';
+import { SearchEcommerceCatalogUseCase } from '../application/search-ecommerce-catalog.use-case';
 import { SemanticSearchUseCase } from '../application/semantic-search.use-case';
 
 @ApiTags('search')
@@ -23,9 +25,11 @@ export class SearchController {
   constructor(
     private readonly semanticSearch: SemanticSearchUseCase,
     private readonly indexProduct: IndexProductUseCase,
+    private readonly ecommerceSearch: SearchEcommerceCatalogUseCase,
   ) {}
 
   @Get('semantic')
+  @AllowEcommerceRead()
   @RateLimit('ai')
   @ApiOperation({ summary: 'Nearest-neighbour product search over pgvector embeddings' })
   @ApiOkResponse({ schema: openApiSchema(semanticSearchResponseSchema) })
@@ -33,7 +37,9 @@ export class SearchController {
     @Query(new ZodValidationPipe(semanticSearchQuerySchema)) query: SemanticSearchQuery,
     @CurrentActor() actor: AuthenticatedActor,
   ): Promise<SemanticSearchResponse> {
-    const result = await this.semanticSearch.execute(query.q, query.limit, actor.roles);
+    const result = actor.ecommerceProductIds
+      ? await this.ecommerceSearch.execute(query.q, query.limit, actor.ecommerceProductIds)
+      : await this.semanticSearch.execute(query.q, query.limit, actor.roles);
     return {
       query: query.q,
       model: result.model,

@@ -106,8 +106,7 @@ against the stored one and returns `{ indexed: false, reason: 'unchanged' }` whe
 Additional levers, in the order they should be reached for:
 
 1. Batch through `embed(texts[])` — the port is batched precisely for this.
-2. Run bulk indexing as `AI_EMBEDDING` jobs so it is rate-limited by worker concurrency
-   rather than by whoever clicked the button.
+2. Use the worker for asynchronous indexing and for controlled catalogue refreshes.
 3. Truncate embedded text to a sensible cap — long inherited descriptions are mostly noise.
 
 ## Model versioning and re-embedding
@@ -115,13 +114,12 @@ Additional levers, in the order they should be reached for:
 `product_embeddings` holds one row per **(product, model)**. That single choice is what makes
 a model change safe:
 
-1. Deploy with the new `AI_EMBEDDING_MODEL`. Nothing breaks: search still queries the old
-   model, because `searchSimilar` filters by model, and vectors from different models are
-   not comparable.
-2. Back-fill by enqueuing `AI_EMBEDDING` jobs with `force: true`. Old and new vectors coexist.
-3. When coverage is complete, queries move to the new model automatically — they already use
-   whatever the configured provider reports.
-4. Delete the old model's rows once nothing queries it.
+1. Set the worker's `AI_EMBEDDING_MODEL` to the candidate model. Keep the API on the active model during the backfill.
+2. Set `AI_EMBEDDING_REFRESH_BATCH_SIZE` on the worker after verifying database access, provider access and the approved budget. Zero disables the refresh. A positive value from 1 to 96 sets the maximum number of products in each one-minute tick per worker replica.
+3. Verify coverage and relevance on the candidate model, then switch the API to it. The worker uses fingerprints to pick up new products and text changes after the backfill. Old and new vectors coexist.
+4. Remove vectors for the old model when it is no longer needed.
+
+The existing `AI_EMBEDDING` SQS job can still index a single product. The worker reuses the API index use case with its own verified database connection. A transaction lock serializes worker indexing requests for each model. Duplicate ordinary jobs check the stored fingerprint before calling the provider. The periodic refresh requests one batch per tick, and provider failures leave the affected products eligible for the next sweep.
 
 **Changing `AI_EMBEDDING_DIMENSIONS` is different and more expensive**: the column is
 `vector(1536)`, so a new width needs a new migration (and, realistically, a new table), plus

@@ -2,6 +2,7 @@ import type { Uuid } from '@cdr/shared';
 import { describe, expect, it, vi } from 'vitest';
 
 import { IndexProductUseCase } from '../application/index-product.use-case';
+import { SearchEcommerceCatalogUseCase } from '../application/search-ecommerce-catalog.use-case';
 import { SemanticSearchUseCase } from '../application/semantic-search.use-case';
 import { Role, type AuthenticatedActor } from '../../identity/domain/entities/role';
 import { SearchController } from './search.controller';
@@ -31,7 +32,8 @@ describe('SearchController', () => {
     const indexProduct = {
       execute: vi.fn(),
     } as unknown as IndexProductUseCase;
-    const controller = new SearchController(semanticSearch, indexProduct);
+    const ecommerceSearch = { execute: vi.fn() } as unknown as SearchEcommerceCatalogUseCase;
+    const controller = new SearchController(semanticSearch, indexProduct, ecommerceSearch);
 
     await expect(controller.search({ q: 'retén viton', limit: 3 }, actor)).resolves.toEqual({
       query: 'retén viton',
@@ -48,5 +50,6 @@ describe('SearchController', () => {
     });
     expect(semanticSearch.execute).toHaveBeenCalledWith('retén viton', 3, actor.roles);
     expect(indexProduct.execute).not.toHaveBeenCalled();
+    expect(ecommerceSearch.execute).not.toHaveBeenCalled();
   });
 });

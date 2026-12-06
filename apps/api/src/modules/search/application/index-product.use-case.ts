@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 
 import { Inject, Injectable } from '@nestjs/common';
-import { NotFoundError, type Uuid, assertUuid } from '@cdr/shared';
+import { DependencyUnavailableError, NotFoundError, type Uuid, assertUuid } from '@cdr/shared';
 
 import {
   EMBEDDING_PROVIDER,
@@ -11,6 +11,7 @@ import {
   PRODUCT_REPOSITORY,
   type ProductRepositoryPort,
 } from '../../catalog/domain/ports/product-repository.port';
+import type { Product } from '../../catalog/domain/entities/product';
 import {
   PRODUCT_VECTOR_INDEX,
   type ProductVectorIndexPort,
@@ -46,34 +47,49 @@ export class IndexProductUseCase {
     const product = await this.products.findById(productId);
     if (!product) throw new NotFoundError('Product', rawProductId);
 
-    const text = product.toEmbeddableText();
-    const sourceHash = createHash('sha256').update(text).digest('hex');
+    const [result] = await this.indexProducts([product], force);
+    return (
+      result ?? { productId, model: this.embeddings.model, indexed: false, reason: 'unchanged' }
+    );
+  }
 
-    if (!force) {
-      const stored = await this.index.currentSourceHash(productId, this.embeddings.model);
-      if (stored === sourceHash) {
-        return {
-          productId,
-          model: this.embeddings.model,
-          indexed: false,
-          reason: 'unchanged',
-        };
-      }
+  async executeBatch(productIds: readonly Uuid[]): Promise<number> {
+    const snapshots = await Promise.all(productIds.map((id) => this.products.findById(id)));
+    const products = snapshots.filter((product): product is Product => product !== null);
+    return (await this.indexProducts(products, false)).filter((result) => result.indexed).length;
+  }
+
+  private async indexProducts(products: readonly Product[], force: boolean) {
+    const sources = await Promise.all(
+      products.map(async (product) => {
+        const text = product.toEmbeddableText();
+        const hash = createHash('sha256').update(text).digest('hex');
+        const stored = force
+          ? null
+          : await this.index.currentSourceHash(product.id, this.embeddings.model);
+        return stored === hash ? null : { productId: product.id, text, hash };
+      }),
+    );
+    const changed = sources.filter((source) => source !== null);
+    if (changed.length === 0) return [];
+
+    const embeddings = await this.embeddings.embed(changed.map((source) => source.text));
+    if (embeddings.length !== changed.length) {
+      throw new DependencyUnavailableError('product-embeddings');
     }
 
-    const [embedded] = await this.embeddings.embed([text]);
-    if (!embedded) {
-      return { productId, model: this.embeddings.model, indexed: false };
-    }
-
-    await this.index.upsert({
-      productId,
-      model: embedded.model,
-      dimensions: embedded.dimensions,
-      vector: embedded.vector,
-      sourceHash,
-    });
-
-    return { productId, model: embedded.model, indexed: true };
+    return Promise.all(
+      changed.map(async (source, index): Promise<IndexProductResult> => {
+        const embedding = embeddings[index]!;
+        await this.index.upsert({
+          productId: source.productId,
+          model: embedding.model,
+          dimensions: embedding.dimensions,
+          vector: embedding.vector,
+          sourceHash: source.hash,
+        });
+        return { productId: source.productId, model: embedding.model, indexed: true };
+      }),
+    );
   }
 }

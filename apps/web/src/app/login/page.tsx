@@ -1,9 +1,12 @@
 import type { Metadata } from 'next';
+import { API_PREFIX } from '@cdr/contracts';
 import Image from 'next/image';
 import { redirect } from 'next/navigation';
 
 import { LoginForm } from '@/components/login-form';
 import { safeReturnTo } from '@/lib/auth';
+import { env } from '@/lib/env';
+import { upstreamTimeoutSignal } from '@/lib/http-security';
 import { getCurrentActor } from '@/lib/server-auth';
 
 export const metadata: Metadata = {
@@ -20,7 +23,15 @@ interface LoginPageProps {
 export default async function LoginPage({ searchParams }: LoginPageProps) {
   const raw = (await searchParams).returnTo;
   const returnTo = safeReturnTo(Array.isArray(raw) ? raw[0] : raw);
-  const actor = await getCurrentActor();
+  const [actor, managed] = await Promise.all([
+    getCurrentActor(),
+    fetch(`${env.API_BASE_URL}${API_PREFIX}/auth/mode`, {
+      cache: 'no-store',
+      signal: upstreamTimeoutSignal(),
+    })
+      .then(async (response) => response.ok && (await response.json()).mode === 'managed')
+      .catch(() => false),
+  ]);
   if (actor) redirect(returnTo);
 
   return (
@@ -57,7 +68,7 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
           <p className="mt-1 text-left text-xs leading-relaxed text-muted-foreground">
             Ingresa para acceder al catálogo de productos.
           </p>
-          <LoginForm returnTo={returnTo} />
+          <LoginForm returnTo={returnTo} managed={managed} />
           <p className="mt-8 text-center text-xs text-muted-foreground">
             El acceso y las acciones quedan sujetos a los permisos de tu rol.
           </p>

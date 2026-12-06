@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { type Uuid, ValidationError, newUuid } from '@cdr/shared';
-import { and, cosineDistance, eq, sql } from 'drizzle-orm';
+import { and, cosineDistance, eq, gt, sql } from 'drizzle-orm';
 
 import type { Database } from '../../../../database/drizzle.client';
 import { DATABASE } from '../../../../shared/tokens';
@@ -21,7 +21,30 @@ import { EMBEDDING_DIMENSIONS, productEmbeddings } from './search.tables';
  */
 @Injectable()
 export class DrizzleProductVectorIndex implements ProductVectorIndexPort {
-  constructor(@Inject(DATABASE) private readonly db: Database) {}
+  constructor(@Inject(DATABASE) private readonly db: Pick<Database, 'select' | 'insert'>) {}
+
+  async findStaleProductIds(model: string, limit: number, after?: Uuid): Promise<Uuid[]> {
+    // Same field order and empty-value handling as Product.toEmbeddableText().
+    const text = sql`concat_ws(chr(10), nullif(${products.name}, ''), nullif(${products.brand}, ''),
+      nullif(${products.sku}, ''), nullif(${products.description}, ''))`;
+    const currentHash = sql`encode(sha256(convert_to(${text}, 'UTF8')), 'hex')`;
+    const rows = await this.db
+      .select({ id: products.id })
+      .from(products)
+      .leftJoin(
+        productEmbeddings,
+        and(eq(productEmbeddings.productId, products.id), eq(productEmbeddings.model, model)),
+      )
+      .where(
+        and(
+          after ? gt(products.id, after) : undefined,
+          sql`${productEmbeddings.sourceHash} IS DISTINCT FROM ${currentHash}`,
+        ),
+      )
+      .orderBy(products.id)
+      .limit(limit);
+    return rows.map(({ id }) => id as Uuid);
+  }
 
   async upsert(command: UpsertVectorCommand): Promise<void> {
     if (command.vector.length !== EMBEDDING_DIMENSIONS) {

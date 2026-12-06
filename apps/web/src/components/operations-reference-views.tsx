@@ -14,6 +14,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 
 import { ModulePolicyEditor } from '@/components/module-policy-editor';
 import { AdministrationUsersView } from '@/components/administration-users-view';
+import { AxAlertSettings } from '@/components/ax-alert-settings';
 import { IntegrationExecutionMonitor } from '@/components/integration-execution-monitor';
 import { IntegrationSourceCandidates } from '@/components/integration-source-candidates';
 import { StatusBadge } from '@/components/status-badge';
@@ -346,9 +347,11 @@ function formatAxProductCell(row: AxInboxMonitorDto['records'][number], field: k
 export function IntegrationsReferenceView({
   workspace,
   view,
+  canManageAlerts = false,
 }: {
   workspace: WorkspaceDto;
   view: 'sources' | 'monitor' | 'batches';
+  canManageAlerts?: boolean;
 }) {
   const [detailId, setDetailId] = useState<string | null>(null);
   const [live, setLive] = useState<WorkspaceDto | null>(null);
@@ -647,6 +650,7 @@ export function IntegrationsReferenceView({
         </>
       ) : (
         <>
+          {canManageAlerts ? <AxAlertSettings /> : null}
           {workspace.integrationMonitor ? (
             <IntegrationExecutionMonitor
               data={workspace.integrationMonitor}

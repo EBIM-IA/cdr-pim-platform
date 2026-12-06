@@ -3,6 +3,7 @@ import type { AuthenticatedActor } from '../entities/role';
 export interface LoginCredentials {
   readonly email: string;
   readonly password: string;
+  readonly totpCode?: string;
 }
 
 /**

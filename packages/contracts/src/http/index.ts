@@ -3,6 +3,7 @@ export * from './ai';
 export * from './auth';
 export * from './module-policy';
 export * from './ax-integration';
+export * from './ax-alerts';
 export * from './application';
 export * from './common';
 export * from './code-affix';

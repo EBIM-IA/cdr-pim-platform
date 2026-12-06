@@ -5,6 +5,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { ReceiveAxBatchUseCase } from '../../src/modules/ax-integration/application/receive-ax-batch.use-case';
 import type { AxInboxBatch } from '../../src/modules/ax-integration/domain/ports/ax-inbox.repository.port';
 import { DrizzleAxInboxRepository } from '../../src/modules/ax-integration/infrastructure/persistence/drizzle-ax-inbox.repository';
+import { PostgresAxAlerts } from '../../src/modules/ax-integration/infrastructure/persistence/postgres-ax-alerts.adapter';
 import { type TestDatabase, createTestDatabase } from './database.helper';
 
 const request = {
@@ -93,6 +94,71 @@ describe('DrizzleAxInboxRepository', () => {
     await expect(
       repository.receive(inboxBatch(request, 'sha256:' + 'd'.repeat(64))),
     ).rejects.toBeInstanceOf(ConflictError);
+  });
+
+  it('commits one warning alert per accepted batch and prevents duplicate dispatch from sending twice', async () => {
+    const alerts = new PostgresAxAlerts(database.db, database.sql);
+    await database.sql`UPDATE ax_alert_settings SET recipients = '{}', revision = 0, updated_by = NULL, updated_at = NULL`;
+    const healthy = inboxBatch({ ...request, idLote: 'healthy' }, 'sha256:' + 'f'.repeat(64));
+    const warning = {
+      ...inboxBatch(request, 'sha256:' + 'a'.repeat(64)),
+      contractWarnings: [{ code: 'AX_MARCA_MISSING', count: 1, productIndexes: [0] }],
+      warningRecordCount: 1,
+    } satisfies AxInboxBatch;
+    await repository.receive({
+      ...warning,
+      idLote: 'before-settings',
+      id: newUuid(),
+      recordIds: [newUuid()],
+    });
+    expect(await alerts.undispatched(25)).toEqual([]);
+    expect(await alerts.preferences()).toMatchObject({
+      revision: 0,
+      delivery: { pending: 0, sent: 0, failed: 0 },
+    });
+
+    const now = warning.receivedAt;
+    await expect(
+      alerts.saveRecipients(['sistemas@example.test'], 0, 'admin', now),
+    ).resolves.toMatchObject({ revision: 1 });
+    await expect(alerts.saveRecipients([], 0, 'other-admin', now)).rejects.toBeInstanceOf(
+      ConflictError,
+    );
+    await repository.receive(healthy);
+    await repository.receive(warning);
+    await repository.receive({ ...warning, id: newUuid(), recordIds: [newUuid()] });
+    expect(await alerts.undispatched(25)).toEqual([
+      { batchId: warning.id, correlationId: warning.correlationId },
+    ]);
+    await alerts.markDispatched(warning.id, now);
+    await alerts.saveRecipients(['otro@example.test'], 1, 'admin', now);
+
+    const leaseId = newUuid();
+    const competingLeaseId = newUuid();
+    const leaseUntil = new Date(now.getTime() + 30_000);
+    const results = await Promise.all([
+      alerts.claim(warning.id, leaseId, now, leaseUntil, new Date(0)),
+      alerts.claim(warning.id, competingLeaseId, now, leaseUntil, new Date(0)),
+    ]);
+    expect(results).toContain('busy');
+    const mine = results[0] !== 'busy';
+    expect(results[mine ? 0 : 1]).toMatchObject({
+      recipients: ['sistemas@example.test'],
+      warningRecordCount: 1,
+      receivedAt: now,
+    });
+    await alerts.settle(warning.id, mine ? competingLeaseId : leaseId, now, 'sent');
+    expect(await alerts.preferences()).toMatchObject({
+      delivery: { pending: 1, sent: 0, failed: 0 },
+    });
+    await alerts.settle(warning.id, mine ? leaseId : competingLeaseId, now, 'sent');
+    expect(await alerts.claim(warning.id, newUuid(), now, leaseUntil, new Date(0))).toBeNull();
+    expect(await alerts.undispatched(25)).toEqual([]);
+    expect(await alerts.preferences()).toMatchObject({
+      delivery: { pending: 0, sent: 1, failed: 0 },
+    });
+    const [settings] = await database.sql`SELECT updated_by FROM ax_alert_settings`;
+    expect(settings).toEqual({ updated_by: 'admin' });
   });
 
   it('retries a v1.2 batch idempotently and conflicts when only a boolean changes', async () => {
