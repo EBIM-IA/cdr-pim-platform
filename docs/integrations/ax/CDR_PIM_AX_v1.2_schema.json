@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Lote AX → CDR PIM v1.2 (validación de negocio)",
-  "description": "Valida la entrega completa v1.2. El servicio conserva compatibilidad con v1.1 y verifica el tamaño en bytes del cuerpo y la unicidad de codigoArticulo dentro del lote.",
+  "description": "Valida la entrega completa v1.2 con la ruta de tres niveles. codigoLinea es opcional y solo se conserva por compatibilidad. El servicio acepta lotes v1.1 y verifica el tamaño en bytes del cuerpo y la unicidad de codigoArticulo dentro del lote.",
   "type": "object",
   "additionalProperties": false,
   "required": ["idLote", "fechaEnvio", "sistemaOrigen", "productos"],
@@ -29,7 +29,6 @@
         "codigoArticulo",
         "codigoProveedor",
         "codigoUnificador",
-        "codigoLinea",
         "categoriaNivel1",
         "categoriaNivel2",
         "categoriaNivel3",
@@ -47,7 +46,13 @@
         "codigoArticulo": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "\\S" },
         "codigoProveedor": { "type": "string", "minLength": 1, "maxLength": 120, "pattern": "\\S" },
         "codigoUnificador": { "type": ["string", "null"], "maxLength": 120 },
-        "codigoLinea": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "\\S" },
+        "codigoLinea": {
+          "description": "Campo de compatibilidad con envíos anteriores.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "\\S"
+        },
         "categoriaNivel1": { "type": "string", "minLength": 1, "maxLength": 200, "pattern": "\\S" },
         "categoriaNivel2": { "type": "string", "minLength": 1, "maxLength": 200, "pattern": "\\S" },
         "categoriaNivel3": { "type": "string", "minLength": 1, "maxLength": 200, "pattern": "\\S" },

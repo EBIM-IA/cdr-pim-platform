@@ -6,6 +6,8 @@ El receptor AX → PIM admite el formato descrito en la **Especificación Técni
 
 Dynamics AX envía los productos y el PIM guarda el lote y sus registros en el buzón antes de responder `202 RECIBIDO`. La aplicación al catálogo maestro corresponde a una etapa posterior y requiere las [confirmaciones de mapeo y precedencia](./NEXT_DB_PHASE.md).
 
+Para los nuevos envíos, AX informa la ruta completa del árbol de categorías con los nombres de los tres niveles. Para las pruebas se usa la hoja `CATEGORIAS-BUSQUEDA` del Excel de plantillas compartido por Casa del Rulimán. El receptor conserva `codigoLinea` cuando llega en un envío anterior y admite su omisión.
+
 | Método | Ruta                                          | Uso                              |
 | ------ | --------------------------------------------- | -------------------------------- |
 | POST   | `/api/v1/productos/sincronizar`               | Recibir y guardar un lote AX     |
@@ -33,28 +35,29 @@ curl -sS -i https://pim-qas.casadelruliman.com/api/v1/productos/sincronizar \
 | `idLote`        | Texto opcional no vacío de hasta 128 caracteres. El PIM lo genera cuando se omite. |
 | `sistemaOrigen` | Opcional, texto de hasta 60 caracteres o `null`                                    |
 
-| Campo de cada producto      | Tipo y regla                                                                 |
-| --------------------------- | ---------------------------------------------------------------------------- |
-| `codigoArticulo`            | Texto obligatorio de hasta 64 caracteres y único dentro del lote             |
-| `fechaModificacion`         | Fecha y hora ISO 8601 obligatoria                                            |
-| `codigoProveedor`           | Texto opcional de hasta 120 caracteres                                       |
-| `codigoUnificador`          | Texto opcional de hasta 120 caracteres                                       |
-| `codigoLinea`               | Código AX de la categoría de nivel 3. Texto opcional de hasta 64 caracteres  |
-| `tipoAplicacion`            | Texto opcional de hasta 60 caracteres                                        |
-| `marca`                     | Texto opcional de hasta 120 caracteres                                       |
-| `categorizacion`            | Texto opcional de hasta 610 caracteres. Use tres niveles separados por `->`. |
-| `frecuencia`                | Texto opcional de hasta 20 caracteres. Admite `NINGUNO`.                     |
-| `ecommerce`                 | Opcional. Admite `true`, `false`, `"1"` o `"0"`.                             |
-| `bloqueadoVenta`            | Opcional. Admite `true`, `false`, `"1"` o `"0"`.                             |
-| `bloqueadoCompra`           | Opcional. Admite `true`, `false`, `"1"` o `"0"`.                             |
-| `especificacionObservacion` | Texto opcional de hasta 1000 caracteres                                      |
+| Campo de cada producto                                  | Tipo y regla                                                                                 |
+| ------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `codigoArticulo`                                        | Texto obligatorio de hasta 64 caracteres y único dentro del lote                             |
+| `fechaModificacion`                                     | Fecha y hora ISO 8601 obligatoria                                                            |
+| `codigoProveedor`                                       | Texto opcional de hasta 120 caracteres                                                       |
+| `codigoUnificador`                                      | Texto opcional de hasta 120 caracteres                                                       |
+| `codigoLinea`                                           | Campo de compatibilidad con envíos anteriores. Admite texto de hasta 64 caracteres o `null`. |
+| `tipoAplicacion`                                        | Texto opcional de hasta 60 caracteres                                                        |
+| `marca`                                                 | Texto opcional de hasta 120 caracteres                                                       |
+| `categorizacion`                                        | Ruta de hasta 610 caracteres con los tres niveles separados por `->`.                        |
+| `categoriaNivel1`, `categoriaNivel2`, `categoriaNivel3` | Alternativa a `categorizacion`. Cada nivel admite hasta 200 caracteres.                      |
+| `frecuencia`                                            | Texto opcional de hasta 20 caracteres. Admite `NINGUNO`.                                     |
+| `ecommerce`                                             | Opcional. Admite `true`, `false`, `"1"` o `"0"`.                                             |
+| `bloqueadoVenta`                                        | Opcional. Admite `true`, `false`, `"1"` o `"0"`.                                             |
+| `bloqueadoCompra`                                       | Opcional. Admite `true`, `false`, `"1"` o `"0"`.                                             |
+| `especificacionObservacion`                             | Texto opcional de hasta 1000 caracteres                                                      |
 
 - El PIM interpreta las fechas sin zona como hora de Ecuador continental (UTC−05:00). Si la fecha trae `Z` o un offset explícito, usa ese valor.
 - El monitor muestra los tres niveles de `categorizacion` si la ruta está completa y la observación como especificación técnica. Los indicadores `"1"` y `"0"` se muestran como verdadero y falso. El monitor conserva `NINGUNO` como valor recibido. La validación de completitud lo interpreta como `null`.
 - El receptor conserva los valores originales. Si llega una categoría separada o una `especificacionTecnica` explícita junto a los nombres del formato Sismetic, la presentación prefiere los campos v1.2. Use un formato por lote para mantener claro qué campos envía AX.
-- Los códigos `codigoProveedor` y `codigoLinea` se guardan cuando llegan. Si faltan, el lote se recibe y el monitor registra una advertencia. La ruta de categorías por nombre no asigna un código AX.
+- `codigoProveedor` se guarda cuando llega. Si falta, el lote se recibe con una advertencia. El monitor también advierte por cada nivel de la ruta que falte. La ausencia de `codigoLinea` se admite sin advertencia.
 
-El receptor reconoce el formato de Sismetic cuando se omite `idLote`, cuando se envía `categorizacion`, `especificacionObservacion` o un indicador `"0"` o `"1"`, o cuando el lote trae solo campos compartidos con v1.2. Si el lote incluye `idLote` y `codigoLinea` y se usan fechas locales, incluya uno de los campos o indicadores propios de Sismetic.
+El receptor reconoce el formato de Sismetic cuando se omite `idLote`, cuando se envía `categorizacion`, `especificacionObservacion` o un indicador `"0"` o `"1"`, o cuando el lote trae solo campos compartidos con v1.2. Si el lote incluye `idLote` y los niveles separados y se usan fechas locales, incluya uno de los indicadores o campos propios de Sismetic.
 
 ## Confirmación y reintentos
 
@@ -78,7 +81,7 @@ Guarde el `idLote` del `202` y úselo en `GET /api/v1/productos/sincronizaciones
 
 ## Formato AX v1.2
 
-El [JSON ilustrativo v1.2](./CDR_PIM_AX_v1.2_ejemplo_lote.json) muestra cómo enviar los niveles de categoría por separado, los indicadores como booleanos JSON y las fechas con zona explícita.
+El [JSON ilustrativo v1.2](./CDR_PIM_AX_v1.2_ejemplo_lote.json) muestra cómo enviar la ruta de categoría sin `codigoLinea`, los indicadores como booleanos JSON y las fechas con zona explícita.
 
 | Campo           | Tipo         | Regla                                         |
 | --------------- | ------------ | --------------------------------------------- |
@@ -92,7 +95,7 @@ El [JSON ilustrativo v1.2](./CDR_PIM_AX_v1.2_ejemplo_lote.json) muestra cómo en
 | `codigoArticulo`        | Texto, 64     | Obligatorio, conserva ceros a la izquierda y debe ser único dentro del lote |
 | `codigoProveedor`       | Texto, 120    | Obligatorio                                                                 |
 | `codigoUnificador`      | Texto, 120    | Incluya la clave, con `null` si AX carece del dato                          |
-| `codigoLinea`           | Texto, 64     | Obligatorio, código AX de la categoría de nivel 3                           |
+| `codigoLinea`           | Texto, 64     | Opcional. Se conserva por compatibilidad con envíos anteriores.             |
 | `categoriaNivel1`       | Texto, 200    | Nombre de la categoría principal                                            |
 | `categoriaNivel2`       | Texto, 200    | Nombre de la categoría de segundo nivel                                     |
 | `categoriaNivel3`       | Texto, 200    | Nombre de la categoría de tercer nivel                                      |
@@ -106,7 +109,7 @@ El [JSON ilustrativo v1.2](./CDR_PIM_AX_v1.2_ejemplo_lote.json) muestra cómo en
 | `descripcion`           | Texto, 300    | Recomendada como nombre inicial de un SKU nuevo                             |
 | `fechaModificacion`     | Fecha y hora  | ISO 8601 con `Z` u offset                                                   |
 
-El transporte exige `codigoArticulo`, `codigoProveedor` y `codigoLinea`. Los demás campos de producto admiten omisión o `null` para compatibilidad con los lotes v1.1. Para preparar una entrega v1.2 completa, use el [JSON Schema de negocio](./CDR_PIM_AX_v1.2_schema.json) con validación de formato `date-time`. La API comprueba además la unicidad de `codigoArticulo` y el tamaño en bytes del cuerpo.
+Para v1.2, el transporte exige `codigoArticulo` y `codigoProveedor`. Los lotes anteriores que no traen toda la ruta pueden seguir ingresando al buzón. Para validar una entrega v1.2 completa con la ruta de tres niveles, use el [JSON Schema de negocio](./CDR_PIM_AX_v1.2_schema.json) con validación de formato `date-time`. La API comprueba además la unicidad de `codigoArticulo` y el tamaño en bytes del cuerpo.
 
 El monitor del PIM registra advertencias si faltan valores de categorías, tipo de aplicación, marca, los tres indicadores booleanos o fecha de modificación. También advierte si se omiten las claves `codigoUnificador`, `frecuencia` o `especificacionTecnica`, o si el tipo de aplicación o la frecuencia están fuera de sus listas. El detalle y el CSV del lote permiten revisar los campos recibidos. Las advertencias no cambian el recibo `202`.
 

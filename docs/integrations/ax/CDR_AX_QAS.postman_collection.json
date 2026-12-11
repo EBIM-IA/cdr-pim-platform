@@ -2,7 +2,7 @@
   "info": {
     "name": "CDR PIM — Integración Dynamics AX (QAS)",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
-    "description": "Recepción AX → CDR PIM en formatos Sismetic y AX v1.2, con compatibilidad v1.1. El POST devuelve 202 tras guardar el lote en el buzón. Consulte el estado con el idLote del recibo.\n\nConfigure accessToken con el token de QAS entregado por canal seguro y manténgalo como valor local de Postman."
+    "description": "Recepción AX → CDR PIM en formatos Sismetic y AX v1.2, con compatibilidad v1.1. Para los envíos nuevos use la ruta de tres niveles. codigoLinea es opcional. El POST devuelve 202 tras guardar el lote en el buzón. Consulte el estado con el idLote del recibo.\n\nConfigure accessToken con el token de QAS entregado por canal seguro y manténgalo como valor local de Postman."
   },
   "auth": {
     "type": "bearer",
@@ -103,7 +103,7 @@
         ],
         "body": {
           "mode": "raw",
-          "raw": "{\n  \"idLote\": \"AX-QAS-{{$guid}}-V12\",\n  \"fechaEnvio\": \"{{fechaEnvio}}\",\n  \"sistemaOrigen\": \"SISMETIC_AX\",\n  \"productos\": [\n    {\n      \"codigoArticulo\": \"000123\",\n      \"codigoProveedor\": \"PRV-001\",\n      \"codigoUnificador\": \"UNI-6205\",\n      \"codigoLinea\": \"CAT-EJEMPLO-001\",\n      \"categoriaNivel1\": \"TRANSMISIÓN\",\n      \"categoriaNivel2\": \"RODAMIENTOS\",\n      \"categoriaNivel3\": \"RODAMIENTO RÍGIDO DE BOLAS\",\n      \"tipoAplicacion\": \"AUTOMOTRIZ E INDUSTRIAL\",\n      \"marca\": \"SKF\",\n      \"frecuencia\": \"X\",\n      \"ecommerce\": true,\n      \"bloqueadoVenta\": false,\n      \"bloqueadoCompra\": false,\n      \"especificacionTecnica\": \"Rodamiento sellado en ambos lados.\",\n      \"descripcion\": \"Rodamiento rígido de bolas 6205\",\n      \"fechaModificacion\": \"{{fechaEnvio}}\"\n    },\n    {\n      \"codigoArticulo\": \"000456\",\n      \"codigoProveedor\": \"PRV-002\",\n      \"codigoUnificador\": null,\n      \"codigoLinea\": \"CAT-EJEMPLO-002\",\n      \"categoriaNivel1\": \"TRANSMISIÓN\",\n      \"categoriaNivel2\": \"RODAMIENTOS\",\n      \"categoriaNivel3\": \"RODAMIENTO DE RODILLOS CÓNICOS\",\n      \"tipoAplicacion\": \"INDUSTRIAL\",\n      \"marca\": \"NTN\",\n      \"frecuencia\": null,\n      \"ecommerce\": false,\n      \"bloqueadoVenta\": true,\n      \"bloqueadoCompra\": false,\n      \"especificacionTecnica\": null,\n      \"descripcion\": null,\n      \"fechaModificacion\": \"{{fechaEnvio}}\"\n    }\n  ]\n}",
+          "raw": "{\n  \"idLote\": \"AX-QAS-{{$guid}}-V12\",\n  \"fechaEnvio\": \"{{fechaEnvio}}\",\n  \"sistemaOrigen\": \"SISMETIC_AX\",\n  \"productos\": [\n    {\n      \"codigoArticulo\": \"000123\",\n      \"codigoProveedor\": \"PRV-001\",\n      \"codigoUnificador\": \"UNI-6205\",\n      \"categoriaNivel1\": \"TRANSMISIÓN\",\n      \"categoriaNivel2\": \"RODAMIENTOS\",\n      \"categoriaNivel3\": \"RODAMIENTO RÍGIDO DE BOLAS\",\n      \"tipoAplicacion\": \"AUTOMOTRIZ E INDUSTRIAL\",\n      \"marca\": \"SKF\",\n      \"frecuencia\": \"X\",\n      \"ecommerce\": true,\n      \"bloqueadoVenta\": false,\n      \"bloqueadoCompra\": false,\n      \"especificacionTecnica\": \"Rodamiento sellado en ambos lados.\",\n      \"descripcion\": \"Rodamiento rígido de bolas 6205\",\n      \"fechaModificacion\": \"{{fechaEnvio}}\"\n    },\n    {\n      \"codigoArticulo\": \"000456\",\n      \"codigoProveedor\": \"PRV-002\",\n      \"codigoUnificador\": null,\n      \"categoriaNivel1\": \"TRANSMISIÓN\",\n      \"categoriaNivel2\": \"RODAMIENTOS\",\n      \"categoriaNivel3\": \"RODAMIENTO DE RODILLOS CÓNICOS\",\n      \"tipoAplicacion\": \"INDUSTRIAL\",\n      \"marca\": \"NTN\",\n      \"frecuencia\": null,\n      \"ecommerce\": false,\n      \"bloqueadoVenta\": true,\n      \"bloqueadoCompra\": false,\n      \"especificacionTecnica\": null,\n      \"descripcion\": null,\n      \"fechaModificacion\": \"{{fechaEnvio}}\"\n    }\n  ]\n}",
           "options": {
             "raw": {
               "language": "json"
@@ -115,7 +115,7 @@
           "host": ["{{baseUrl}}"],
           "path": ["api", "v1", "productos", "sincronizar"]
         },
-        "description": "Dos productos ilustrativos con los 16 campos de v1.2. Esperado 202 RECIBIDO con el mismo correlationId de la solicitud.",
+        "description": "Dos productos v1.2 con los tres niveles de categoría y sin codigoLinea. Esperado 202 RECIBIDO con el mismo correlationId de la solicitud.",
         "auth": {
           "type": "bearer",
           "bearer": [
@@ -170,7 +170,7 @@
           "host": ["{{baseUrl}}"],
           "path": ["api", "v1", "productos", "sincronizar"]
         },
-        "description": "Producto con los tres códigos obligatorios del transporte. Esperado 202 RECIBIDO con advertencias de contrato en el monitor.",
+        "description": "Producto de un envío anterior que solo incluye el código de línea para la categoría. Esperado 202 RECIBIDO con advertencias por los niveles faltantes.",
         "auth": {
           "type": "bearer",
           "bearer": [
@@ -454,7 +454,7 @@
           "host": ["{{baseUrl}}"],
           "path": ["api", "v1", "productos", "sincronizar"]
         },
-        "description": "Lote de 2 productos completos.",
+        "description": "Lote de dos productos de un formato anterior que conserva el código de línea.",
         "auth": {
           "type": "bearer",
           "bearer": [
@@ -776,7 +776,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"idLote\": \"{{idempotencyBatchId}}\",\n  \"fechaEnvio\": \"{{idempotencySentAt}}\",\n  \"sistemaOrigen\": \"SISMETIC_AX\",\n  \"productos\": [\n    {\n      \"codigoArticulo\": \"000123\",\n      \"codigoProveedor\": \"PRV-001\",\n      \"codigoUnificador\": \"UNI-6205\",\n      \"codigoLinea\": \"CAT-EJEMPLO-001\",\n      \"categoriaNivel1\": \"TRANSMISIÓN\",\n      \"categoriaNivel2\": \"RODAMIENTOS\",\n      \"categoriaNivel3\": \"RODAMIENTO RÍGIDO DE BOLAS\",\n      \"tipoAplicacion\": \"AUTOMOTRIZ E INDUSTRIAL\",\n      \"marca\": \"SKF\",\n      \"frecuencia\": \"X\",\n      \"ecommerce\": true,\n      \"bloqueadoVenta\": false,\n      \"bloqueadoCompra\": false,\n      \"especificacionTecnica\": \"Rodamiento sellado en ambos lados.\",\n      \"descripcion\": \"Rodamiento rígido de bolas 6205\",\n      \"fechaModificacion\": \"{{idempotencySentAt}}\"\n    }\n  ]\n}",
+              "raw": "{\n  \"idLote\": \"{{idempotencyBatchId}}\",\n  \"fechaEnvio\": \"{{idempotencySentAt}}\",\n  \"sistemaOrigen\": \"SISMETIC_AX\",\n  \"productos\": [\n    {\n      \"codigoArticulo\": \"000123\",\n      \"codigoProveedor\": \"PRV-001\",\n      \"codigoUnificador\": \"UNI-6205\",\n      \"categoriaNivel1\": \"TRANSMISIÓN\",\n      \"categoriaNivel2\": \"RODAMIENTOS\",\n      \"categoriaNivel3\": \"RODAMIENTO RÍGIDO DE BOLAS\",\n      \"tipoAplicacion\": \"AUTOMOTRIZ E INDUSTRIAL\",\n      \"marca\": \"SKF\",\n      \"frecuencia\": \"X\",\n      \"ecommerce\": true,\n      \"bloqueadoVenta\": false,\n      \"bloqueadoCompra\": false,\n      \"especificacionTecnica\": \"Rodamiento sellado en ambos lados.\",\n      \"descripcion\": \"Rodamiento rígido de bolas 6205\",\n      \"fechaModificacion\": \"{{idempotencySentAt}}\"\n    }\n  ]\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -830,7 +830,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"idLote\": \"{{idempotencyBatchId}}\",\n  \"fechaEnvio\": \"{{idempotencySentAt}}\",\n  \"sistemaOrigen\": \"SISMETIC_AX\",\n  \"productos\": [\n    {\n      \"codigoArticulo\": \"000123\",\n      \"codigoProveedor\": \"PRV-001\",\n      \"codigoUnificador\": \"UNI-6205\",\n      \"codigoLinea\": \"CAT-EJEMPLO-001\",\n      \"categoriaNivel1\": \"TRANSMISIÓN\",\n      \"categoriaNivel2\": \"RODAMIENTOS\",\n      \"categoriaNivel3\": \"RODAMIENTO RÍGIDO DE BOLAS\",\n      \"tipoAplicacion\": \"AUTOMOTRIZ E INDUSTRIAL\",\n      \"marca\": \"SKF\",\n      \"frecuencia\": \"X\",\n      \"ecommerce\": true,\n      \"bloqueadoVenta\": false,\n      \"bloqueadoCompra\": false,\n      \"especificacionTecnica\": \"Rodamiento sellado en ambos lados.\",\n      \"descripcion\": \"Rodamiento rígido de bolas 6205\",\n      \"fechaModificacion\": \"{{idempotencySentAt}}\"\n    }\n  ]\n}",
+              "raw": "{\n  \"idLote\": \"{{idempotencyBatchId}}\",\n  \"fechaEnvio\": \"{{idempotencySentAt}}\",\n  \"sistemaOrigen\": \"SISMETIC_AX\",\n  \"productos\": [\n    {\n      \"codigoArticulo\": \"000123\",\n      \"codigoProveedor\": \"PRV-001\",\n      \"codigoUnificador\": \"UNI-6205\",\n      \"categoriaNivel1\": \"TRANSMISIÓN\",\n      \"categoriaNivel2\": \"RODAMIENTOS\",\n      \"categoriaNivel3\": \"RODAMIENTO RÍGIDO DE BOLAS\",\n      \"tipoAplicacion\": \"AUTOMOTRIZ E INDUSTRIAL\",\n      \"marca\": \"SKF\",\n      \"frecuencia\": \"X\",\n      \"ecommerce\": true,\n      \"bloqueadoVenta\": false,\n      \"bloqueadoCompra\": false,\n      \"especificacionTecnica\": \"Rodamiento sellado en ambos lados.\",\n      \"descripcion\": \"Rodamiento rígido de bolas 6205\",\n      \"fechaModificacion\": \"{{idempotencySentAt}}\"\n    }\n  ]\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -883,7 +883,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"idLote\": \"{{idempotencyBatchId}}\",\n  \"fechaEnvio\": \"{{idempotencySentAt}}\",\n  \"sistemaOrigen\": \"SISMETIC_AX\",\n  \"productos\": [\n    {\n      \"codigoArticulo\": \"000123\",\n      \"codigoProveedor\": \"PRV-001\",\n      \"codigoUnificador\": \"UNI-6205\",\n      \"codigoLinea\": \"CAT-EJEMPLO-001\",\n      \"categoriaNivel1\": \"TRANSMISIÓN\",\n      \"categoriaNivel2\": \"RODAMIENTOS\",\n      \"categoriaNivel3\": \"RODAMIENTO RÍGIDO DE BOLAS\",\n      \"tipoAplicacion\": \"AUTOMOTRIZ E INDUSTRIAL\",\n      \"marca\": \"SKF\",\n      \"frecuencia\": \"X\",\n      \"ecommerce\": false,\n      \"bloqueadoVenta\": false,\n      \"bloqueadoCompra\": false,\n      \"especificacionTecnica\": \"Rodamiento sellado en ambos lados.\",\n      \"descripcion\": \"Rodamiento rígido de bolas 6205\",\n      \"fechaModificacion\": \"{{idempotencySentAt}}\"\n    }\n  ]\n}",
+              "raw": "{\n  \"idLote\": \"{{idempotencyBatchId}}\",\n  \"fechaEnvio\": \"{{idempotencySentAt}}\",\n  \"sistemaOrigen\": \"SISMETIC_AX\",\n  \"productos\": [\n    {\n      \"codigoArticulo\": \"000123\",\n      \"codigoProveedor\": \"PRV-001\",\n      \"codigoUnificador\": \"UNI-6205\",\n      \"categoriaNivel1\": \"TRANSMISIÓN\",\n      \"categoriaNivel2\": \"RODAMIENTOS\",\n      \"categoriaNivel3\": \"RODAMIENTO RÍGIDO DE BOLAS\",\n      \"tipoAplicacion\": \"AUTOMOTRIZ E INDUSTRIAL\",\n      \"marca\": \"SKF\",\n      \"frecuencia\": \"X\",\n      \"ecommerce\": false,\n      \"bloqueadoVenta\": false,\n      \"bloqueadoCompra\": false,\n      \"especificacionTecnica\": \"Rodamiento sellado en ambos lados.\",\n      \"descripcion\": \"Rodamiento rígido de bolas 6205\",\n      \"fechaModificacion\": \"{{idempotencySentAt}}\"\n    }\n  ]\n}",
               "options": {
                 "raw": {
                   "language": "json"

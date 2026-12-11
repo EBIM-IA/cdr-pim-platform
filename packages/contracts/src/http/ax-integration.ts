@@ -220,7 +220,7 @@ export const axProductSchema = z
     codigoArticulo: axRequiredCode(64),
     codigoProveedor: axRequiredCode(120),
     codigoUnificador: axOptionalText(120),
-    codigoLinea: axRequiredCode(64),
+    codigoLinea: axRequiredCode(64).optional(),
     categoriaNivel1: axOptionalText(200),
     categoriaNivel2: axOptionalText(200),
     categoriaNivel3: axOptionalText(200),

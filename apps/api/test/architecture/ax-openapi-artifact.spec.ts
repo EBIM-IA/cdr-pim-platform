@@ -96,6 +96,9 @@ function buildAxOpenApiDocument(
         'Cada codigoArticulo debe ser único dentro del lote. El transporte acepta lotes v1.1',
         'y registra advertencias por los campos de negocio que falten.',
         '',
+        'Los nuevos envíos incluyen la ruta completa de categoría con los tres niveles.',
+        'El campo codigoLinea es opcional y se conserva por compatibilidad.',
+        '',
         'Se admite el formato Sismetic con categorizacion, especificacionObservacion e indicadores',
         '"0"/"1". En ese formato las fechas sin zona se interpretan como UTC-05:00, se requiere',
         'fechaModificacion y el PIM genera un idLote estable cuando el emisor lo omite.',
@@ -129,7 +132,7 @@ function buildAxOpenApiDocument(
                 examples: {
                   loteV11: { summary: 'Lote v1.1 (compatibilidad)', value: minimal },
                   loteV12: {
-                    summary: 'Lote ilustrativo v1.2 con los 16 campos',
+                    summary: 'Lote v1.2 con la ruta de tres niveles',
                     value: example,
                   },
                   loteSismetic: {

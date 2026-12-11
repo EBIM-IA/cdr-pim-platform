@@ -219,7 +219,7 @@ describe('Reference operations layouts', () => {
       status: 'received' as const,
       recordCount: 1,
     };
-    const liveWorkspace: WorkspaceDto = {
+    const liveWorkspace = {
       ...workspace,
       slug: 'integrations',
       axInbox: {
@@ -252,12 +252,15 @@ describe('Reference operations layouts', () => {
         pageSize: 100,
         catalogApplicationEnabled: false,
       },
-    };
+    } satisfies WorkspaceDto;
     mocks.fetch.mockResolvedValueOnce({ ok: true, json: async () => liveWorkspace });
-    render(<IntegrationsReferenceView workspace={liveWorkspace} view="batches" />);
+    const { rerender } = render(
+      <IntegrationsReferenceView workspace={liveWorkspace} view="batches" />,
+    );
     expect(screen.getByText('AX_FRECUENCIA_MISSING')).toBeVisible();
     expect(screen.getByText('Filas 1')).toBeVisible();
     const records = within(screen.getByRole('table', { name: 'Registros recibidos de AX' }));
+    expect(records.getByRole('cell', { name: 'ROD-001' })).toBeVisible();
     expect(records.getByRole('cell', { name: 'Sellado en ambos lados' })).toBeVisible();
     expect(records.getByRole('cell', { name: 'No' })).toBeVisible();
     expect(records.getByRole('cell', { name: 'Sin dato' })).toBeVisible();
@@ -311,6 +314,29 @@ describe('Reference operations layouts', () => {
         'AX_AX-001',
       ),
     );
+    rerender(
+      <IntegrationsReferenceView
+        workspace={{
+          ...liveWorkspace,
+          axInbox: {
+            ...liveWorkspace.axInbox,
+            records: liveWorkspace.axInbox.records.map((row) => ({
+              ...row,
+              payload: {
+                categoriaNivel1: 'AUTOMOTRIZ',
+                categoriaNivel2: 'FRENOS',
+                categoriaNivel3: 'PASTILLAS',
+              },
+            })),
+          },
+        }}
+        view="batches"
+      />,
+    );
+    expect(records.queryByRole('columnheader', { name: 'Código de línea' })).toBeNull();
+    expect(records.getByRole('cell', { name: 'AUTOMOTRIZ' })).toBeVisible();
+    expect(records.getByRole('cell', { name: 'FRENOS' })).toBeVisible();
+    expect(records.getByRole('cell', { name: 'PASTILLAS' })).toBeVisible();
   });
   it('describes unconnected providers without offering an execution or retry', () => {
     render(
