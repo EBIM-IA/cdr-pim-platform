@@ -1294,7 +1294,7 @@ export class PostgresWorkspaceReadModel implements WorkspaceReadModelPort {
       this.env.AX_INTEGRATION_AUTH_MODE === 'static_bearer' &&
       Boolean(this.env.AX_INTEGRATION_TOKEN);
     const axMappingDependency =
-      'Validar con Sismetic el diccionario y el envío de categorías. CDR debe aprobar las reglas de aplicación y sobrescritura antes de procesar los lotes.';
+      'Validar con Sismetic un lote con los tres niveles de categoría. CDR debe confirmar cómo tratar los SKU existentes antes de aplicarlos al catálogo.';
     const publicationDependency =
       'Falta confirmar el contrato de publicación en PrestaShop, el ambiente de pruebas, los accesos y el mapeo.';
     const ecommerceImagesConfigured = Boolean(

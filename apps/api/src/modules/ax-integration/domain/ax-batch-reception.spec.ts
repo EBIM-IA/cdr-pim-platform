@@ -9,7 +9,6 @@ import {
 
 const completeProduct: ReceivedAxProduct = {
   codigoProveedor: 'PRV-001',
-  codigoLinea: 'CAT-001',
   categoriaNivel1: 'AUTOMOTRIZ',
   categoriaNivel2: 'RODAMIENTOS',
   categoriaNivel3: 'RUEDA',
@@ -32,7 +31,7 @@ function summarize(products: readonly ReceivedAxProduct[]) {
 }
 
 describe('summarizeContractWarnings', () => {
-  it('accepts false flags and explicit null for keys with no ERP value', () => {
+  it('accepts a complete hierarchy, false flags and explicit null for optional ERP values', () => {
     expect(summarize([completeProduct])).toEqual({ warnings: [], warningRecordCount: 0 });
   });
 
@@ -41,7 +40,6 @@ describe('summarizeContractWarnings', () => {
     expect(result.warningRecordCount).toBe(1);
     expect(result.warnings.map(({ code }) => code)).toEqual([
       'AX_CODIGO_PROVEEDOR_MISSING',
-      'AX_CODIGO_LINEA_MISSING',
       'AX_CATEGORIA_NIVEL1_MISSING',
       'AX_CATEGORIA_NIVEL2_MISSING',
       'AX_CATEGORIA_NIVEL3_MISSING',

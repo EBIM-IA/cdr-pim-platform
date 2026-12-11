@@ -361,21 +361,43 @@ describe('AX -> PIM inbound HTTP pipeline', () => {
     expect(inbox.batches).toHaveLength(0);
   });
 
-  it('still requires codigoLinea for an explicitly canonical product', async () => {
-    const response = await postFromAx()
-      .send({
-        ...batch,
-        productos: [
-          { ...batch.productos[0], codigoLinea: undefined, categoriaNivel1: 'RODAMIENTOS' },
-        ],
-      })
-      .expect(400);
+  it.each([
+    {
+      format: 'canonical',
+      fields: {
+        categoriaNivel1: 'RODAMIENTOS Y AFINES',
+        categoriaNivel2: 'RODAMIENTO',
+        categoriaNivel3: 'DE BOLAS RIGIDO',
+        especificacionTecnica: null,
+      },
+    },
+    {
+      format: 'Sismetic',
+      fields: {
+        categorizacion: 'RODAMIENTOS Y AFINES -> RODAMIENTO -> DE BOLAS RIGIDO',
+        especificacionObservacion: null,
+      },
+    },
+  ])('receives the $format category path without a line code or warnings', async ({ fields }) => {
+    const incoming = {
+      ...batch,
+      productos: [
+        {
+          ...batch.productos[0],
+          codigoLinea: undefined,
+          frecuencia: 'X',
+          ecommerce: false,
+          bloqueadoVenta: false,
+          bloqueadoCompra: false,
+          ...fields,
+        },
+      ],
+    };
+    const response = await postFromAx().send(incoming).expect(202);
 
-    expect(response.body.error).toMatchObject({
-      code: 'VALIDATION_FAILED',
-      details: { issues: [expect.objectContaining({ path: 'productos.0.codigoLinea' })] },
-    });
-    expect(inbox.batches).toHaveLength(0);
+    expect(response.body).toMatchObject({ estado: 'RECIBIDO', registrosRecibidos: 1 });
+    expect(inbox.batches[0]?.productos[0]).not.toHaveProperty('codigoLinea');
+    expect(inbox.batches[0]).toMatchObject({ warningRecordCount: 0, contractWarnings: [] });
   });
 
   it('returns the issue path for a duplicate article and a batch with too many products', async () => {

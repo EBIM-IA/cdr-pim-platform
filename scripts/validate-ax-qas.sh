@@ -129,7 +129,7 @@ SENT_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 VALID_PAYLOAD="$(jq -c \
   --arg idLote "$BATCH_ID" \
   --arg fechaEnvio "$SENT_AT" \
-  '.idLote = $idLote | .fechaEnvio = $fechaEnvio | .productos[].fechaModificacion = $fechaEnvio' \
+  '.idLote = $idLote | .fechaEnvio = $fechaEnvio | .productos[].fechaModificacion = $fechaEnvio | del(.productos[].codigoLinea)' \
   "$EXAMPLE_FILE")"
 VALID_COUNT="$(jq -r '.productos | length' <<<"$VALID_PAYLOAD")"
 
@@ -164,7 +164,7 @@ assert_status no_token 401 "$NO_TOKEN_CODE"
 jq -e '.error.code == "UNAUTHORIZED"' "$TEST_DIR/no_token.body" >/dev/null
 
 LEGACY_PAYLOAD="$(jq -c '.idLote += "-V11" | .productos |= [.[0] | {
-  codigoArticulo, codigoProveedor, codigoUnificador, codigoLinea, categoriaNivel3,
+  codigoArticulo, codigoProveedor, codigoUnificador, codigoLinea: "RODAMIENTOS",
   tipoAplicacion, marca, fechaModificacion
 }]' <<<"$VALID_PAYLOAD")"
 LEGACY_CODE="$(request valid_v11 POST "$SYNC_URL" yes "$LEGACY_PAYLOAD")"

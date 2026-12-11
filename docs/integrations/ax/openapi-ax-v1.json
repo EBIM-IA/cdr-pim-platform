@@ -3,7 +3,7 @@
   "info": {
     "title": "CDR PIM — Integración Sismetic / Dynamics AX (QAS)",
     "version": "1.2.0-qas-inbound",
-    "description": "Contrato AX → PIM v1.2. La dirección confirmada es de una sola vía:\nAX envía la información y el PIM la recibe.\n\nEl lote y cada producto se validan y se guardan en un buzón persistente antes del 202.\nReenviar el mismo idLote y contenido es idempotente; cambiar su contenido responde 409.\nestado=RECIBIDO significa que la información quedó guardada en el PIM, todavía sin\naplicar reglas de actualización al catálogo maestro.\n\nSe admiten de 1 a 100 productos, con un máximo de 512 KiB por solicitud.\nCada codigoArticulo debe ser único dentro del lote. El transporte acepta lotes v1.1\ny registra advertencias por los campos de negocio que falten.\n\nSe admite el formato Sismetic con categorizacion, especificacionObservacion e indicadores\n\"0\"/\"1\". En ese formato las fechas sin zona se interpretan como UTC-05:00, se requiere\nfechaModificacion y el PIM genera un idLote estable cuando el emisor lo omite.\n\nLa conectividad final de AX será Site-to-Site VPN + ALB interno. Este host público no es\nla ruta de producción. Un servidor AX sin salida a Internet no puede alcanzarlo."
+    "description": "Contrato AX → PIM v1.2. La dirección confirmada es de una sola vía:\nAX envía la información y el PIM la recibe.\n\nEl lote y cada producto se validan y se guardan en un buzón persistente antes del 202.\nReenviar el mismo idLote y contenido es idempotente; cambiar su contenido responde 409.\nestado=RECIBIDO significa que la información quedó guardada en el PIM, todavía sin\naplicar reglas de actualización al catálogo maestro.\n\nSe admiten de 1 a 100 productos, con un máximo de 512 KiB por solicitud.\nCada codigoArticulo debe ser único dentro del lote. El transporte acepta lotes v1.1\ny registra advertencias por los campos de negocio que falten.\n\nLos nuevos envíos incluyen la ruta completa de categoría con los tres niveles.\nEl campo codigoLinea es opcional y se conserva por compatibilidad.\n\nSe admite el formato Sismetic con categorizacion, especificacionObservacion e indicadores\n\"0\"/\"1\". En ese formato las fechas sin zona se interpretan como UTC-05:00, se requiere\nfechaModificacion y el PIM genera un idLote estable cuando el emisor lo omite.\n\nLa conectividad final de AX será Site-to-Site VPN + ALB interno. Este host público no es\nla ruta de producción. Un servidor AX sin salida a Internet no puede alcanzarlo."
   },
   "servers": [
     {
@@ -59,7 +59,7 @@
                   }
                 },
                 "loteV12": {
-                  "summary": "Lote ilustrativo v1.2 con los 16 campos",
+                  "summary": "Lote v1.2 con la ruta de tres niveles",
                   "value": {
                     "idLote": "AX-EJEMPLO-V12-000001",
                     "fechaEnvio": "2026-11-30T15:30:00-05:00",
@@ -69,7 +69,6 @@
                         "codigoArticulo": "000123",
                         "codigoProveedor": "PRV-001",
                         "codigoUnificador": "UNI-6205",
-                        "codigoLinea": "CAT-EJEMPLO-001",
                         "categoriaNivel1": "TRANSMISIÓN",
                         "categoriaNivel2": "RODAMIENTOS",
                         "categoriaNivel3": "RODAMIENTO RÍGIDO DE BOLAS",
@@ -87,7 +86,6 @@
                         "codigoArticulo": "000456",
                         "codigoProveedor": "PRV-002",
                         "codigoUnificador": null,
-                        "codigoLinea": "CAT-EJEMPLO-002",
                         "categoriaNivel1": "TRANSMISIÓN",
                         "categoriaNivel2": "RODAMIENTOS",
                         "categoriaNivel3": "RODAMIENTO DE RODILLOS CÓNICOS",
@@ -626,7 +624,7 @@
                       "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
                     }
                   },
-                  "required": ["codigoArticulo", "codigoProveedor", "codigoLinea"],
+                  "required": ["codigoArticulo", "codigoProveedor"],
                   "additionalProperties": false
                 }
               }

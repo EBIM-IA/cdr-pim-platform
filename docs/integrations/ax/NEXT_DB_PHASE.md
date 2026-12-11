@@ -4,9 +4,10 @@
 
 - AX/Sismetic envía los productos al PIM. El lote y sus registros se guardan antes de responder `202 RECIBIDO`. La consulta de recepción se hace en `GET /api/v1/productos/sincronizaciones/{idLote}`.
 - El mismo `idLote` con el mismo hash devuelve el recibo. Con un hash distinto, la respuesta es `409`.
-- La [guía del contrato v1.2](./CDR_AX_QAS_INTEGRATION.md) define la recepción de los 13 atributos ERP de la plantilla PIM (4), cuatro campos del sobre y tres campos adicionales de producto (`codigoLinea`, `descripcion` y `fechaModificacion`). El transporte admite 1–100 productos y 512 KiB por lote.
-- El formato Sismetic permite recibir sin `idLote`, `codigoProveedor` ni `codigoLinea`. El PIM devuelve el identificador generado y registra advertencias por códigos de producto ausentes. El texto de `categorizacion` aporta los nombres de cada nivel al monitor.
-- La categoría de tercer nivel de AX determina la categoría y la plantilla del SKU.
+- La [guía del contrato v1.2](./CDR_AX_QAS_INTEGRATION.md) define el envío de la ruta completa de tres niveles. Los lotes anteriores pueden conservar `codigoLinea`. El transporte admite de 1 a 100 productos y hasta 512 KiB por lote.
+- En el formato Sismetic se pueden enviar los niveles por separado o en `categorizacion`. Cuando se omite `idLote`, el PIM genera un identificador. El monitor registra advertencias por los niveles faltantes y por `codigoProveedor` ausente.
+- La ruta completa informada por AX determina la categoría y la plantilla del SKU. La referencia para las pruebas es la hoja `CATEGORIAS-BUSQUEDA` del Excel de plantillas compartido por Casa del Rulimán.
+- Los productos nuevos de AX deben crearse en el PIM. Después se completan los datos faltantes de la plantilla mediante IA e integraciones. Casa del Rulimán confirmó que AX enviará completos sus campos obligatorios.
 - Los campos gobernados por AX conservan autoridad ERP y la edición manual se limita a atributos PIM.
 - Un valor distinto entre AX y Excel crea un conflicto, pone el SKU en revisión y exige que un administrador seleccione el candidato correcto.
 
@@ -18,9 +19,9 @@ El brief «Contrato AX → PIM v1.2» del 30 de noviembre de 2026 remite a la «
 | --- | ----------------------------------- | --------------------------------------------------------------------------------------------------------- |
 | 1   | Identidad del producto              | Usar `codigoArticulo` como SKU del PIM, conservando los ceros iniciales.                                  |
 | 2   | Nombre obligatorio                  | Usar `descripcion` al crear el SKU, o `codigoProveedor` si falta. Conservar el nombre en actualizaciones. |
-| 4   | Ausente / `null` / vacío            | Enviar todas las claves como foto completa. Un valor `null` borra el dato ERP al aplicar el lote.         |
+| 4   | Ausente / `null` / vacío            | Confirmar cómo tratar estos valores si llegan en un lote anterior o incompleto.                           |
 | 5   | Mensajes antiguos                   | Usar `fechaModificacion` y descartar la fila como `ANTIGUO` si es anterior a la última aplicada.          |
-| 6   | Mapeo exacto de categoría           | Usar `codigoLinea` como código de categoría de nivel 3. CDR entrega los códigos de referencia.            |
+| 6   | Mapeo exacto de categoría           | Validar con un lote de Sismetic la correspondencia entre la ruta de AX y el árbol compartido.             |
 | 7   | Resultado por producto              | `CREADO`, `ACTUALIZADO`, `SIN_CAMBIOS`, `ANTIGUO`, `RECHAZADO` o `CONFLICTO`.                             |
 | 8   | Frecuencia y reintentos             | Cambios cada 15 minutos y carga inicial en lotes de 100. Confirmar la ventana de reintentos.              |
 | 9   | Seguridad y conectividad productiva | Red privada o VPN y credencial propia de producción. Confirmar el mecanismo de rotación.                  |
@@ -28,7 +29,7 @@ El brief «Contrato AX → PIM v1.2» del 30 de noviembre de 2026 remite a la «
 | —   | Frecuencia y tipo de aplicación     | Confirmar las listas publicadas y el significado de los códigos de frecuencia.                            |
 | —   | Excepciones de autoridad ERP        | Tratar tipo de aplicación, marca y especificación técnica como ERP también en las plantillas 4, 46 y 35.  |
 | —   | Especificación técnica vacía        | Aceptar `null` y dejar el campo pendiente en la completitud del SKU.                                      |
-| —   | Categorías                          | Crear CLEANERS en AX con ruta y `codigoLinea` y completar el nivel 1 de VOLANTE MOTOR.                    |
+| —   | Categorías                          | Validar la ruta de CLEANERS y el nivel 1 de VOLANTE MOTOR con el árbol de AX.                             |
 
 Antes de la aplicación al catálogo, regenerar el manifiesto desde la plantilla PIM (4) confirmada y definir la migración de SKU de las plantillas 22.x, 23.x y 42.x, incluida la reasignación del slug 42.1 a CLEANERS.
 

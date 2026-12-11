@@ -360,6 +360,10 @@ export function IntegrationsReferenceView({
   const [busy, setBusy] = useState(false);
   const inbox = (live ?? workspace).axInbox;
   const batch = inbox?.selectedBatch;
+  const showLegacyLine = inbox?.records.some((row) => Boolean(row.payload.codigoLinea));
+  const batchColumns = axProductColumns.filter(
+    ([field]) => field !== 'codigoLinea' || showLegacyLine,
+  );
   async function selectBatch(externalId: string, page = 1) {
     setError('');
     setBusy(true);
@@ -508,7 +512,7 @@ export function IntegrationsReferenceView({
           {batch
             ? String(
                 ax?.values.dependency ??
-                  'El lote se recibió y validó estructuralmente. Aplicarlo al catálogo requiere el mapeo y las reglas aprobadas por CDR.',
+                  'El lote se recibió. Para aplicarlo al catálogo, se deben conciliar los tres niveles de categoría y confirmar cómo tratar los SKU existentes.',
               )
             : 'Selecciona un lote recibido para consultar su cabecera y sus registros.'}
         </p>
@@ -543,7 +547,7 @@ export function IntegrationsReferenceView({
           >
             <thead className="border-b bg-slate-50">
               <tr>
-                {['Fila', ...axProductColumns.map(([, label]) => label), 'Estado'].map((label) => (
+                {['Fila', ...batchColumns.map(([, label]) => label), 'Estado'].map((label) => (
                   <th key={label} className="p-3">
                     {label}
                   </th>
@@ -554,7 +558,7 @@ export function IntegrationsReferenceView({
               {inbox?.records.map((row) => (
                 <tr key={row.id} className="border-b">
                   <td className="p-3">{row.rowNumber}</td>
-                  {axProductColumns.map(([field]) => (
+                  {batchColumns.map(([field]) => (
                     <td key={field} className="max-w-xs p-3 align-top [overflow-wrap:anywhere]">
                       {formatAxProductCell(row, field)}
                     </td>

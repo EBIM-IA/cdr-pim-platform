@@ -1,7 +1,6 @@
 /** Fields used to assess completeness of an AX batch during reception. */
 export interface ReceivedAxProduct {
   readonly codigoProveedor?: string | null;
-  readonly codigoLinea?: string | null;
   readonly categoriaNivel1?: string | null;
   readonly categoriaNivel2?: string | null;
   readonly categoriaNivel3?: string | null;
@@ -42,7 +41,6 @@ export function summarizeContractWarnings(
     matches: (product: ReceivedAxProduct) => boolean;
   }> = [
     { code: 'AX_CODIGO_PROVEEDOR_MISSING', matches: (p) => isAbsent(p.codigoProveedor) },
-    { code: 'AX_CODIGO_LINEA_MISSING', matches: (p) => isAbsent(p.codigoLinea) },
     { code: 'AX_CATEGORIA_NIVEL1_MISSING', matches: (p) => isAbsent(p.categoriaNivel1) },
     { code: 'AX_CATEGORIA_NIVEL2_MISSING', matches: (p) => isAbsent(p.categoriaNivel2) },
     { code: 'AX_CATEGORIA_NIVEL3_MISSING', matches: (p) => isAbsent(p.categoriaNivel3) },
