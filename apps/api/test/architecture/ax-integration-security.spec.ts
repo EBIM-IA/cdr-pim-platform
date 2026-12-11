@@ -12,13 +12,16 @@ import { describe, expect, it } from 'vitest';
 
 import { AppModule } from '../../src/app.module';
 import { AxIntegrationModule } from '../../src/modules/ax-integration/ax-integration.module';
+import { AxAlertSettingsController } from '../../src/modules/ax-alert-administration/presentation/ax-alert-settings.controller';
 import { AxIntegrationAuthGuard } from '../../src/modules/ax-integration/presentation/guards/ax-integration-auth.guard';
 import { AxMockAuthGuard } from '../../src/modules/integrations/presentation/ax-mock-auth.guard';
 import { AuthController } from '../../src/modules/identity/presentation/auth.controller';
+import { IdentityEnrollmentController } from '../../src/modules/identity/presentation/managed-identity.controller';
 import { HealthController } from '../../src/modules/health/presentation/health.controller';
 import { ProductCatalogsController } from '../../src/modules/product-catalogs/presentation/product-catalogs.controller';
 import { CatalogShareAuthGuard } from '../../src/modules/product-catalogs/presentation/guards/catalog-share-auth.guard';
 import { PUBLIC_ROUTE } from '../../src/shared/http/public.decorator';
+import { REQUIRED_CAPABILITIES } from '../../src/shared/http/capability.decorator';
 import { RATE_LIMIT_PROFILE } from '../../src/shared/http/rate-limit';
 
 /**
@@ -99,10 +102,12 @@ describe('AX integration route security', () => {
     expect(unguarded, 'Use @AxIntegrationRoute() on every AX controller').toEqual([]);
   });
 
-  it('allows only health, login, guarded AX routes and exact token-authenticated PDF reads', () => {
+  it('allows only health, identity bootstrap, guarded AX routes and exact token-authenticated PDF reads', () => {
     const allowed = (route: Route) =>
       route.controller === HealthController ||
       (route.controller === AuthController && route.handlerName === 'login') ||
+      (route.controller === IdentityEnrollmentController &&
+        ['mode', 'prepare', 'complete'].includes(route.handlerName)) ||
       guardsOf(route).includes(AxIntegrationAuthGuard) ||
       guardsOf(route).includes(AxMockAuthGuard) ||
       (route.controller === ProductCatalogsController &&
@@ -114,6 +119,20 @@ describe('AX integration route security', () => {
       .filter((route) => !allowed(route))
       .map(label);
     expect(violations, '@Public() must never stand alone').toEqual([]);
+  });
+
+  it('rate limits both public identity enrollment mutations', () => {
+    const routes = allRoutes.filter(
+      (route) => route.controller === IdentityEnrollmentController && route.handlerName !== 'mode',
+    );
+    expect(routes.map(label).sort()).toEqual([
+      'IdentityEnrollmentController.complete',
+      'IdentityEnrollmentController.prepare',
+    ]);
+    for (const route of routes) {
+      expect(isPublic(route)).toBe(true);
+      expect(reflector.get(RATE_LIMIT_PROFILE, route.handler)).toBe('login');
+    }
   });
 
   it('requires the share-token guard on exactly the two public PDF POSTs', () => {
@@ -142,6 +161,20 @@ describe('AX integration route security', () => {
       (route) => Reflect.getMetadata(METHOD_METADATA, route.handler) === 0,
     );
     expect(gets.map(label)).toEqual(['AxSyncController.estado']);
+  });
+
+  it('allows only admin actors to read and edit alert settings', () => {
+    const alerts = allRoutes.filter((route) => route.controller === AxAlertSettingsController);
+    expect(alerts.map(label)).toEqual([
+      'AxAlertSettingsController.read',
+      'AxAlertSettingsController.save',
+    ]);
+    for (const route of alerts) {
+      expect(isPublic(route)).toBe(false);
+      expect(
+        reflector.getAllAndOverride(REQUIRED_CAPABILITIES, [route.handler, route.controller]),
+      ).toEqual(['administration:manage']);
+    }
   });
 });
 

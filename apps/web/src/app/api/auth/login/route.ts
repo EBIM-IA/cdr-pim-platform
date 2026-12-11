@@ -47,7 +47,11 @@ export async function POST(request: NextRequest) {
     upstream = await fetch(`${env.API_BASE_URL}${API_PREFIX}/auth/login`, {
       method: 'POST',
       headers,
-      body: JSON.stringify({ email: parsed.data.email, password: parsed.data.password }),
+      body: JSON.stringify({
+        email: parsed.data.email,
+        password: parsed.data.password,
+        totpCode: parsed.data.totpCode,
+      }),
       cache: 'no-store',
       signal: upstreamTimeoutSignal(),
     });

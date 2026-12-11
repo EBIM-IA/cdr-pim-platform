@@ -6,7 +6,8 @@ import { DrizzleProductRepository } from '../../src/modules/catalog/infrastructu
 import { IndexProductUseCase } from '../../src/modules/search/application/index-product.use-case';
 import { SemanticSearchUseCase } from '../../src/modules/search/application/semantic-search.use-case';
 import { DrizzleProductVectorIndex } from '../../src/modules/search/infrastructure/persistence/drizzle-product-vector-index.adapter';
-import { type TestDatabase, createTestDatabase } from './database.helper';
+import { createEmbeddingRuntime } from '../../src/workers/embedding.runtime';
+import { type TestDatabase, createTestDatabase, testDatabaseUrl } from './database.helper';
 
 const now = new Date('2026-08-30T12:00:00.000Z');
 
@@ -98,6 +99,46 @@ describe('pgvector semantic search', () => {
     `;
     // Still one row per (product, model): the upsert replaced the vector in place.
     expect(rows[0]?.count).toBe('1');
+  });
+
+  it('selects missing and stale embeddings and skips updates outside the indexed text', async () => {
+    const existing = await seed('6205-2RS', 'Rulimán', 'Rígido\nSellado');
+    const added = Product.create({ sku: '001', name: 'Arandela', now });
+    await products.save(added);
+    existing.publish(now);
+    await products.save(existing);
+    expect(await index.findStaleProductIds(embeddings.model, 10)).toEqual([added.id]);
+
+    existing.describe('Medida corregida en la ficha', now);
+    await products.save(existing);
+    const firstPage = await index.findStaleProductIds(embeddings.model, 1);
+    const secondPage = await index.findStaleProductIds(embeddings.model, 1, firstPage[0]);
+    expect(new Set([...firstPage, ...secondPage])).toEqual(new Set([existing.id, added.id]));
+    expect(await indexProduct.executeBatch([...firstPage, ...secondPage])).toBe(2);
+    expect(await index.findStaleProductIds(embeddings.model, 10)).toEqual([]);
+  });
+
+  it('reconciles new products through the worker runtime using the configured model', async () => {
+    const runtime = createEmbeddingRuntime(
+      { url: testDatabaseUrl(), poolMax: 1, ssl: false },
+      {
+        AI_PROVIDER: 'fake',
+        AI_EMBEDDING_MODEL: 'unused-with-fake',
+        AI_EMBEDDING_DIMENSIONS: 1536,
+        OPENAI_TIMEOUT_MS: 1_000,
+        OPENAI_MAX_RETRIES: 0,
+      },
+    );
+    try {
+      const product = Product.create({ sku: '003', name: 'Cojinete', now });
+      await products.save(product);
+      expect(await runtime.refresh(10)).toBe(1);
+      expect(await runtime.refresh(10)).toBe(0);
+      expect(await runtime.processProduct(product.id, false)).toBe('settled');
+      expect(await index.findStaleProductIds(embeddings.model, 10)).toEqual([]);
+    } finally {
+      await runtime.close();
+    }
   });
 
   it('keeps vectors from different models side by side', async () => {

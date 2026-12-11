@@ -143,7 +143,11 @@ describe('Reference operations layouts', () => {
     expect(screen.getByRole('checkbox', { name: 'Aplicaciones para VENTAS' })).not.toBeChecked();
     expect(screen.getByRole('button', { name: 'Editar permisos' })).toBeDisabled();
   });
-  it('uses the configured account list and its actual scoped totals', () => {
+  it('uses the configured account list and its actual scoped totals', async () => {
+    mocks.fetch.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ mode: 'local', users: [] }),
+    });
     render(
       <AdministrationReferenceView
         workspace={{
@@ -167,7 +171,7 @@ describe('Reference operations layouts', () => {
         view="users"
       />,
     );
-    expect(screen.getByText('local@example.test')).toBeVisible();
+    expect(await screen.findByText('local@example.test')).toBeVisible();
     expect(
       screen.getByText(/Estos totales no representan un directorio corporativo/),
     ).toBeVisible();
@@ -354,7 +358,11 @@ describe('Reference operations layouts', () => {
       ),
     ).toBeVisible();
   });
-  it('filters real local accounts and opens the selected user without pretending identity writes are available', () => {
+  it('filters real local accounts, exports them and opens their read-only detail', async () => {
+    mocks.fetch.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ mode: 'local', users: [] }),
+    });
     render(
       <AdministrationReferenceView
         workspace={{
@@ -367,7 +375,9 @@ describe('Reference operations layouts', () => {
         view="users"
       />,
     );
-    fireEvent.change(screen.getByLabelText('Filtrar por rol'), { target: { value: 'VENTAS' } });
+    fireEvent.change(await screen.findByLabelText('Filtrar por rol'), {
+      target: { value: 'VENTAS' },
+    });
     expect(screen.queryByText('admin@example.test')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Exportar usuarios (CSV)' }));
     expect(mocks.downloadCsv).toHaveBeenCalledWith(
@@ -379,17 +389,47 @@ describe('Reference operations layouts', () => {
     );
     fireEvent.click(screen.getByRole('button', { name: 'Ver usuario' }));
     const drawer = within(screen.getByRole('dialog', { name: 'Detalle de usuario' }));
-    expect(drawer.getByLabelText('Correo')).toHaveValue('sales@example.test');
-    expect(drawer.getByLabelText('Rol')).toHaveValue('VENTAS');
-    expect(drawer.getByRole('button', { name: 'Guardar usuario' })).toBeDisabled();
+    expect(drawer.getByText('sales@example.test')).toBeVisible();
+    expect(drawer.getByText('VENTAS')).toBeVisible();
+    expect(drawer.queryByRole('button', { name: 'Desactivar usuario' })).not.toBeInTheDocument();
     fireEvent.click(drawer.getByRole('button', { name: 'Cerrar' }));
     fireEvent.change(screen.getByLabelText('Buscar usuario'), { target: { value: 'NO-EXISTE' } });
     expect(screen.getByText('No hay usuarios que coincidan con los filtros.')).toBeVisible();
-    fireEvent.click(screen.getByRole('button', { name: 'Nuevo usuario' }));
+    expect(screen.getByRole('button', { name: 'Nuevo usuario' })).toBeDisabled();
+  });
+  it('creates managed users and displays the private enrollment code if email is unavailable', async () => {
+    const user = {
+      id: 'a671d9a5-ef37-4446-91d1-d2f3ec2dc123',
+      name: 'Nombre de prueba',
+      email: 'ventas@example.test',
+      role: 'VENTAS',
+      active: true,
+      enrolled: false,
+    };
+    const code = 'x'.repeat(43);
+    mocks.fetch
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ mode: 'managed', users: [] }) })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          user,
+          expiresAt: '2026-12-07T12:00:00.000Z',
+          delivery: 'manual',
+          code,
+        }),
+      });
+    render(<AdministrationReferenceView workspace={workspace} view="users" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Nuevo usuario' }));
+    const create = within(screen.getByRole('dialog', { name: 'Nuevo usuario' }));
+    fireEvent.change(create.getByLabelText('Nombre'), { target: { value: user.name } });
+    fireEvent.change(create.getByLabelText('Correo corporativo'), {
+      target: { value: user.email },
+    });
+    fireEvent.change(create.getByLabelText('Rol'), { target: { value: user.role } });
+    fireEvent.click(create.getByRole('button', { name: 'Crear usuario' }));
+    expect(await screen.findByLabelText('Código de activación')).toHaveValue(code);
     expect(
-      within(screen.getByRole('dialog', { name: 'Nuevo usuario' })).getByText(
-        /no crea cuentas, envía invitaciones/,
-      ),
+      screen.getByRole('row', { name: /Nombre de prueba.*Pendiente de activación/ }),
     ).toBeVisible();
   });
   it('connects the source candidates to the SKU in context and keeps remote TecDoc consultation blocked', async () => {

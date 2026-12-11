@@ -1294,14 +1294,21 @@ export class PostgresWorkspaceReadModel implements WorkspaceReadModelPort {
       this.env.AX_INTEGRATION_AUTH_MODE === 'static_bearer' &&
       Boolean(this.env.AX_INTEGRATION_TOKEN);
     const axMappingDependency =
-      'Sismetic debe entregar el mapeo actualizado de los dos campos informados. CDR debe aprobar las reglas de aplicación y sobrescritura antes de procesar los lotes.';
+      'Validar con Sismetic el diccionario y el envío de categorías. CDR debe aprobar las reglas de aplicación y sobrescritura antes de procesar los lotes.';
     const publicationDependency =
       'Falta confirmar el contrato de publicación en PrestaShop, el ambiente de pruebas, los accesos y el mapeo.';
     const ecommerceImagesConfigured = Boolean(
       this.env.ECOMMERCE_IMAGES_BASE_URL && this.env.ECOMMERCE_IMAGES_TOKEN,
     );
+    const ecommerceAccessConfigured =
+      this.env.APP_ENV === 'qas' &&
+      Boolean(
+        this.env.ECOMMERCE_QAS_EMAIL &&
+        this.env.ECOMMERCE_QAS_PASSWORD &&
+        this.env.ECOMMERCE_QAS_PRODUCT_IDS?.length,
+      );
     const tecdocDependency =
-      'El contrato requiere corrección, revisión legal y aprobación. La conexión necesita la licencia, la documentación técnica y las credenciales de TecDoc.';
+      'CDR debe decidir si continúa con TecDoc y confirmar la licencia, la documentación y los accesos. La licencia descrita en la reunión permite la consulta en línea.';
     const rows: WorkspaceRow[] = [
       {
         id: 'postgresql',
@@ -1392,12 +1399,27 @@ export class PostgresWorkspaceReadModel implements WorkspaceReadModelPort {
         },
       },
       {
+        id: 'ecommerce-catalog',
+        values: {
+          system: 'Consulta e-commerce',
+          configured: ecommerceAccessConfigured,
+          state: ecommerceAccessConfigured
+            ? 'Cuenta de pruebas configurada'
+            : 'Pendiente de habilitar en QAS',
+          operation:
+            'Consulta y búsqueda textual de los SKU publicados autorizados para Narviz en QAS.',
+          dependency: ecommerceAccessConfigured
+            ? 'Validar el acceso y el contrato con Narviz. Acordar el alcance de producción.'
+            : 'Configurar la credencial y los SKU autorizados para la prueba con Narviz.',
+        },
+      },
+      {
         id: 'tecdoc',
         values: {
           system: 'TecDoc',
           configured: false,
           state: 'Sin conexión',
-          operation: 'Consulta de referencias y aplicaciones vehiculares para enriquecer un SKU.',
+          operation: 'Consulta en línea de referencias y aplicaciones vehiculares por SKU.',
           dependency: tecdocDependency,
         },
       },
@@ -1410,16 +1432,6 @@ export class PostgresWorkspaceReadModel implements WorkspaceReadModelPort {
           operation: 'Consulta de catálogos, fichas técnicas y planos en la fuente del fabricante.',
           dependency:
             'Para habilitar una conexión se requieren una fuente autorizada por marca, acceso, catálogo de referencia y reglas de mapeo.',
-        },
-      },
-      {
-        id: 'orders',
-        values: {
-          system: 'Canal de pedidos',
-          configured: false,
-          state: 'Sin conexión',
-          operation: 'Envío de información al sistema de pedidos acordado con CDR.',
-          dependency: 'Falta definir el sistema destino y su contrato de intercambio.',
         },
       },
     ];
@@ -1441,7 +1453,7 @@ export class PostgresWorkspaceReadModel implements WorkspaceReadModelPort {
           integerMetric('configured-components', 'Componentes configurados', configured),
           integerMetric(
             'blocked-external-systems',
-            'Integraciones con operaciones bloqueadas',
+            'Integraciones con requisitos pendientes',
             rows.filter((row) => typeof row.values.dependency === 'string').length,
           ),
           textMetric('environment', 'Entorno', this.env.APP_ENV),
@@ -1694,6 +1706,7 @@ export class PostgresWorkspaceReadModel implements WorkspaceReadModelPort {
 
   private async readAdministration(actor: AuthenticatedActor): Promise<WorkspaceDto> {
     const policies = (await this.modulePolicies.read()).policies;
+    const managedIdentity = this.env.AUTH_MODE === 'managed';
     const localAccount =
       this.env.AUTH_MODE === 'local' && this.env.AUTH_LOCAL_EMAIL && this.env.AUTH_LOCAL_USER_ID
         ? {
@@ -1711,9 +1724,17 @@ export class PostgresWorkspaceReadModel implements WorkspaceReadModelPort {
         capabilities: this.modulePolicies.forRole(role, policies),
       })),
       metrics: [
-        integerMetric('users', 'Cuentas locales configuradas', localAccount ? 1 : 0),
-        integerMetric('active-users', 'Cuentas habilitadas en este entorno', localAccount ? 1 : 0),
-        integerMetric('inactive-users', 'Cuentas locales inactivas', 0),
+        ...(managedIdentity
+          ? []
+          : [
+              integerMetric('users', 'Cuentas locales configuradas', localAccount ? 1 : 0),
+              integerMetric(
+                'active-users',
+                'Cuentas habilitadas en este entorno',
+                localAccount ? 1 : 0,
+              ),
+              integerMetric('inactive-users', 'Cuentas locales inactivas', 0),
+            ]),
         textMetric('actor', 'Usuario autenticado', actor.email),
         integerMetric('roles', 'Roles efectivos', roles.length),
         integerMetric('capabilities', 'Capacidades efectivas', capabilities.length),
@@ -1747,11 +1768,17 @@ export class PostgresWorkspaceReadModel implements WorkspaceReadModelPort {
         })),
       ],
       notices: [
-        warning(
-          'local-auth',
-          'Identidad local temporal',
-          'La sesión y los roles son reales para este entorno, pero la gestión de usuarios está bloqueada hasta decidir el proveedor empresarial.',
-        ),
+        managedIdentity
+          ? info(
+              'managed-auth',
+              'Identidad administrada',
+              'La vista Usuarios consulta las cuentas y sus estados de activación.',
+            )
+          : warning(
+              'local-auth',
+              'Identidad local temporal',
+              'La gestión de cuentas se habilita al configurar el modo administrado del PIM.',
+            ),
       ],
       actions: [
         {
@@ -1762,11 +1789,19 @@ export class PostgresWorkspaceReadModel implements WorkspaceReadModelPort {
           endpoint: '/api/v1/auth/me',
         },
         refreshAction('administration'),
-        blockedAction(
-          'manage-users',
-          'Gestionar usuarios',
-          'Falta decidir Microsoft Entra/AD u otra fuente de identidad y su ciclo de altas y bajas.',
-        ),
+        managedIdentity
+          ? {
+              id: 'manage-users',
+              label: 'Gestionar usuarios',
+              availability: 'supported',
+              method: 'GET',
+              endpoint: '/api/v1/identity/users',
+            }
+          : blockedAction(
+              'manage-users',
+              'Gestionar usuarios',
+              'Habilitar el modo administrado del PIM.',
+            ),
         {
           id: 'configure-role-modules',
           label: 'Configurar módulos por perfil',

@@ -13,6 +13,8 @@ const PUBLIC_PATHS = new Set([
   '/healthz',
   '/login',
   '/api/auth/login',
+  '/api/auth/enrollment/prepare',
+  '/api/auth/enrollment/complete',
   '/api/auth/logout',
   '/shared/catalogs',
   '/api/shared/catalogs/resolve',

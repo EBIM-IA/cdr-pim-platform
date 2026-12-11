@@ -9,6 +9,7 @@ import { z } from 'zod';
  */
 export const JobType = {
   AX_SYNC: 'AX_SYNC',
+  AX_ALERT: 'AX_ALERT',
   AI_EMBEDDING: 'AI_EMBEDDING',
   DOCUMENT_EXTRACTION: 'DOCUMENT_EXTRACTION',
   IMPORT_BATCH: 'IMPORT_BATCH',
@@ -61,3 +62,7 @@ export type AiEmbeddingPayload = z.infer<typeof aiEmbeddingPayloadSchema>;
 /** The durable execution row owns the actor and target; messages carry identity only. */
 export const importBatchPayloadSchema = z.object({ batchId: z.string().uuid() }).strict();
 export type ImportBatchPayload = z.infer<typeof importBatchPayloadSchema>;
+
+/** Warning and recipient details stay in the PIM database. */
+export const axAlertPayloadSchema = z.object({ batchId: z.string().uuid() }).strict();
+export type AxAlertPayload = z.infer<typeof axAlertPayloadSchema>;

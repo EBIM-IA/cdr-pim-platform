@@ -33,6 +33,37 @@ const hostedQas = {
   CORS_ORIGINS: 'https://pim-qas.example.test',
 } as NodeJS.ProcessEnv;
 
+describe('QAS ecommerce consumer configuration', () => {
+  const id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  const qas = { ...hostedQas, ALLOW_LOCAL_AUTH_IN_QAS: 'true' };
+  const consumer = {
+    ECOMMERCE_QAS_EMAIL: 'Test-consumer@example.test',
+    ECOMMERCE_QAS_PASSWORD: 'x'.repeat(32),
+    ECOMMERCE_QAS_PRODUCT_IDS: `${id.toUpperCase()}, ${id}`,
+  };
+
+  it('requires a configured set of approved UUIDs and a separate account', () => {
+    const env = loadApiEnv({ ...qas, ...consumer });
+    expect(env.ECOMMERCE_QAS_EMAIL).toBe('test-consumer@example.test');
+    expect(env.ECOMMERCE_QAS_PRODUCT_IDS).toEqual([id]);
+    expect(() => loadApiEnv({ ...qas, ECOMMERCE_QAS_EMAIL: consumer.ECOMMERCE_QAS_EMAIL })).toThrow(
+      /ECOMMERCE_QAS_PRODUCT_IDS.*is required/s,
+    );
+    expect(() =>
+      loadApiEnv({ ...qas, ...consumer, ECOMMERCE_QAS_EMAIL: 'admin@casadelruliman.com' }),
+    ).toThrow(/ECOMMERCE_QAS_EMAIL.*must differ/s);
+    expect(() => loadApiEnv({ ...qas, ...consumer, ECOMMERCE_QAS_PRODUCT_IDS: '' })).toThrow(
+      /ECOMMERCE_QAS_PRODUCT_IDS/s,
+    );
+  });
+
+  it.each(['local', 'test', 'prd'])('refuses configuration in %s', (APP_ENV) => {
+    expect(() => loadApiEnv({ ...minimal, ...consumer, APP_ENV })).toThrow(
+      /ECOMMERCE_QAS_EMAIL.*only allowed in qas/s,
+    );
+  });
+});
+
 describe('loadApiEnv', () => {
   it('applies safe local defaults', () => {
     const env = loadApiEnv(minimal);
@@ -71,6 +102,22 @@ describe('loadApiEnv', () => {
     expect(() => loadApiEnv({ ...minimal, NODE_ENV: 'production' })).toThrow(
       /APP_ENV.*qas or prd/s,
     );
+  });
+
+  it('enables managed production identity only with explicit corporate domains and a TOTP key', () => {
+    const managed = { ...hostedQas, APP_ENV: 'prd', AUTH_MODE: 'managed' };
+    expect(() => loadApiEnv(managed)).toThrow(
+      /AUTH_TOTP_ENCRYPTION_KEY.*AUTH_MANAGED_CORPORATE_DOMAINS/s,
+    );
+    const env = loadApiEnv({
+      ...managed,
+      AUTH_LOCAL_PASSWORD: undefined,
+      AUTH_TOTP_ENCRYPTION_KEY: 'ab'.repeat(32),
+      AUTH_MANAGED_CORPORATE_DOMAINS: ' Example.test, SECOND.example.test ,example.test ',
+    });
+    expect(env.AUTH_MODE).toBe('managed');
+    expect(env.AUTH_MANAGED_CORPORATE_DOMAINS).toEqual(['example.test', 'second.example.test']);
+    expect(env.AUTH_LOCAL_PASSWORD).toBeUndefined();
   });
 
   it('refuses the in-memory queue outside local development', () => {

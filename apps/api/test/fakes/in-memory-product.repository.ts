@@ -1,6 +1,6 @@
 import type { Uuid } from '@cdr/shared';
 
-import type { Product } from '../../src/modules/catalog/domain/entities/product';
+import { ProductStatus, type Product } from '../../src/modules/catalog/domain/entities/product';
 import type {
   ProductListOptions,
   ProductRepositoryPort,
@@ -37,12 +37,19 @@ export class InMemoryProductRepository implements ProductRepositoryPort {
   }> {
     const search = options.q?.toLocaleLowerCase('es');
     const brand = options.brand?.toLocaleLowerCase('es');
+    const ecommerceIds = options.ecommerceProductIds;
     const all = [...this.store.values()]
       .filter((product) => {
+        if (
+          ecommerceIds &&
+          (!ecommerceIds.includes(product.id) || product.status !== ProductStatus.Published)
+        ) {
+          return false;
+        }
         if (options.status && product.status !== options.status) return false;
         if (brand && product.brand?.toLocaleLowerCase('es') !== brand) return false;
         if (!search) return true;
-        return [product.sku, product.name, product.description, product.brand]
+        return [product.sku, product.name, ecommerceIds ? null : product.description, product.brand]
           .filter((value): value is string => Boolean(value))
           .some((value) => value.toLocaleLowerCase('es').includes(search));
       })

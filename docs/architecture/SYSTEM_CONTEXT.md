@@ -24,7 +24,6 @@ graph TB
 
     subgraph internal[Casa del Rulimán internal network]
         ax["Dynamics AX 2012 R2<br/><i>ERP — items, price, stock</i>"]
-        orders["Order-taking application"]
         presta["PrestaShop<br/><i>location TBC</i>"]
     end
 
@@ -39,7 +38,6 @@ graph TB
 
     ax -->|"products, delta sync<br/><b>via Site-to-Site VPN</b>"| pim
     pim -->|"enriched product data"| presta
-    pim -->|"catalogue + equivalences"| orders
     pim -->|"text to embed / generate"| openai
     makers -->|"datasheets, cross-references"| pim
 
@@ -57,13 +55,12 @@ graph TB
 
 ## External systems
 
-| System                       | Direction        | Status                                                                                                                                          |
-| ---------------------------- | ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Dynamics AX 2012 R2**      | AX → PIM         | Dirección confirmada; receptor REST, inbox PostgreSQL, idempotencia y estado implementados. Falta aplicar el mapeo al catálogo, M2M final y VPN |
-| **PrestaShop**               | PIM → PrestaShop | Port defined (`CommercePublisherPort`); adapter stubbed. Needs API access and field mapping                                                     |
-| **Order-taking application** | PIM → orders     | Port defined (`OrderChannelPublisherPort`); adapter stubbed. Target system not yet specified                                                    |
-| **OpenAI**                   | PIM → OpenAI     | Adapters implemented. Runs against deterministic fakes until a key is configured                                                                |
-| **Manufacturer catalogues**  | → PIM            | Out of scope for the foundation. TecDoc and specific manufacturers are explicitly excluded                                                      |
+| System                      | Direction        | Status                                                                                                                                          |
+| --------------------------- | ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Dynamics AX 2012 R2**     | AX → PIM         | Dirección confirmada; receptor REST, inbox PostgreSQL, idempotencia y estado implementados. Falta aplicar el mapeo al catálogo, M2M final y VPN |
+| **PrestaShop**              | PIM → PrestaShop | Port defined (`CommercePublisherPort`); adapter stubbed. Needs API access and field mapping                                                     |
+| **OpenAI**                  | PIM → OpenAI     | Adapters implemented. Runs against deterministic fakes until a key is configured                                                                |
+| **Manufacturer catalogues** | → PIM            | Out of scope for the foundation. TecDoc and specific manufacturers are explicitly excluded                                                      |
 
 ## What the PIM deliberately does **not** do
 

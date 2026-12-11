@@ -143,9 +143,9 @@ es una orden general de borrado: retirar datos del fixture requiere una reconcil
 explícita para no eliminar información manual por accidente.
 
 El seed genera sus 77 vectores con `fake-embedding-v1` y nunca consume una clave externa. Al
-cambiar `AI_EMBEDDING_PROVIDER` a `openai`, esos vectores no son compatibles con el nuevo modelo: hay que
-reindexar cada producto con `POST /api/v1/search/index/:productId`, o ejecutar el proceso masivo
-cuando esté disponible, antes de validar resultados semánticos del proveedor real.
+cambiar `AI_EMBEDDING_PROVIDER` a `openai`, reindexa cada producto con
+`POST /api/v1/search/index/:productId` o habilita la actualización por lotes en el worker con
+`AI_EMBEDDING_REFRESH_BATCH_SIZE` antes de validar resultados semánticos del proveedor real.
 
 El web separa los artefactos de Next.js por modo: `next dev` escribe en `.next-dev` y
 `next build`/`next start` usan `.next-build`. Por ello es seguro compilar mientras el servidor de
@@ -214,18 +214,18 @@ Documentación de arquitectura completa en [`docs/architecture/`](docs/architect
 
 Deliberado, no olvidado. Cada punto está justificado en la documentación enlazada.
 
-| Área                    | Falta                                                                  | Bloqueado por                                                          |
-| ----------------------- | ---------------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| Dynamics AX             | Aplicar los lotes recibidos al catálogo maestro                        | Mapeo de campos, precedencia, M2M definitivo y VPN — pendientes de CDR |
-| PrestaShop / pedidos    | Adapters reales                                                        | Acceso a API, mapeo de campos, ubicación de red                        |
-| Gobierno de plantillas  | Crear, clonar y publicar nuevas versiones desde la interfaz            | Flujo de aprobación y diccionario definitivo del cliente               |
-| Autenticación           | Fuente empresarial, refresh y revocación                               | ¿Cuentas administradas en el PIM o Active Directory/OIDC de CDR?       |
-| Auditoría               | Política final de retención, archivo y acceso a campos sensibles       | Requisitos operativos y regulatorios del cliente                       |
-| Búsqueda semántica      | Reindexación asíncrona del catálogo completo                           | Programación del worker y política operativa de reindexación           |
-| Activos                 | Antimalware y reconciliación/lifecycle de objetos                      | Servicios y políticas de plataforma de producción                      |
-| IA                      | Presupuesto, cuotas distribuidas y flujos completos de revisión humana | Debe existir antes de generar en volumen con una clave real            |
-| AWS                     | Preparar la integración AX definitiva y la promoción protegida a PRD   | M2M definitivo, red/VPN y decisiones del cliente                       |
-| Perímetro de producción | WAF y límites de tráfico en el edge                                    | Infraestructura previa a exponer el servicio a internet                |
+| Área                    | Falta                                                                         | Bloqueado por                                                          |
+| ----------------------- | ----------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| Dynamics AX             | Aplicar los lotes recibidos al catálogo maestro                               | Mapeo de campos, precedencia, M2M definitivo y VPN — pendientes de CDR |
+| Narviz / PrestaShop     | Completar la consulta de información del PIM desde el eCommerce               | Universo de SKU, campos publicables, accesos y configuración de red    |
+| Gobierno de plantillas  | Crear, clonar y publicar nuevas versiones desde la interfaz                   | Flujo de aprobación y diccionario definitivo del cliente               |
+| Autenticación           | Activación de cuentas administradas con TOTP y validación del ciclo de sesión | Correos iniciales, configuración de ambiente y política de renovación  |
+| Auditoría               | Política final de retención, archivo y acceso a campos sensibles              | Requisitos operativos y regulatorios del cliente                       |
+| Búsqueda semántica      | Validar cobertura y relevancia con el catálogo completo                       | Modelo, credencial, cuota y ejemplos de búsqueda del cliente           |
+| Activos                 | Antimalware y reconciliación/lifecycle de objetos                             | Servicios y políticas de plataforma de producción                      |
+| IA                      | Presupuesto, cuotas distribuidas y flujos completos de revisión humana        | Debe existir antes de generar en volumen con una clave real            |
+| AWS                     | Preparar la integración AX definitiva y la promoción protegida a PRD          | M2M definitivo, red/VPN y decisiones del cliente                       |
+| Perímetro de producción | WAF y límites de tráfico en el edge                                           | Infraestructura previa a exponer el servicio a internet                |
 
 ---
 

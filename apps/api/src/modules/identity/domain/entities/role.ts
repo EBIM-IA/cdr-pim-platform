@@ -1,5 +1,5 @@
 import type { AuthCapability } from '@cdr/contracts';
-import { ValidationError } from '@cdr/shared';
+import { type Uuid, ValidationError } from '@cdr/shared';
 
 /**
  * Roles assigned by the identity provider.
@@ -147,6 +147,8 @@ export interface AuthenticatedActor {
   readonly id: string;
   readonly email: string;
   readonly roles: readonly Role[];
+  readonly sessionVersion?: number;
+  readonly ecommerceProductIds?: readonly Uuid[];
   /** Resolved application menu policy; token role claims remain unchanged. */
   readonly capabilities?: readonly Capability[];
 }

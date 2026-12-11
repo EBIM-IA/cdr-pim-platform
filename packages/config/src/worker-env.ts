@@ -22,6 +22,8 @@ const workerOnlySchema = z.object({
   DATABASE_SSL: booleanEnv(false),
   DATABASE_SSL_CA_FILE: z.string().min(1).optional(),
   DATABASE_POOL_MAX: z.coerce.number().int().positive().default(5),
+  /** Products per minute in the optional catalogue embedding reconciliation. */
+  AI_EMBEDDING_REFRESH_BATCH_SIZE: z.coerce.number().int().min(0).max(96).default(0),
 
   QUEUE_DRIVER: queueDriverSchema.default('memory'),
   SQS_JOBS_QUEUE_URL: z.string().optional(),
@@ -50,6 +52,13 @@ export const workerEnvSchema = baseEnvSchema
   .merge(aiEnvSchema)
   .merge(workerOnlySchema)
   .superRefine((env, ctx) => {
+    if (env.AI_EMBEDDING_REFRESH_BATCH_SIZE > 0 && !env.DATABASE_URL) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['DATABASE_URL'],
+        message: 'is required when AI_EMBEDDING_REFRESH_BATCH_SIZE is positive',
+      });
+    }
     if (env.NODE_ENV === 'production' && env.APP_ENV !== 'qas' && env.APP_ENV !== 'prd') {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,

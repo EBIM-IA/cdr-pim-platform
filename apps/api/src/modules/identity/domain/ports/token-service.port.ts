@@ -15,6 +15,7 @@ export interface AccessTokenClaims {
   readonly sub: string;
   readonly email: string;
   readonly roles: Role[];
+  readonly sessionVersion?: number;
 }
 
 export interface TokenServicePort {

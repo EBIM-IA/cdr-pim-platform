@@ -133,6 +133,38 @@ describe('DrizzleProductRepository', () => {
     expect(result.items.map((product) => product.sku)).toEqual(['D1672']);
   });
 
+  it('restricts ecommerce pagination, totals and matching to approved published records and visible fields', async () => {
+    const approved = Product.create({
+      sku: 'B-APPROVED',
+      name: 'Rodamiento',
+      description: 'Privado',
+      now,
+    });
+    const unpublished = Product.create({ sku: 'C-DRAFT', name: 'Rodamiento', now });
+    const outsideScope = Product.create({
+      sku: 'A-PRIVATE',
+      name: 'Rodamiento',
+      description: 'Privado',
+      now,
+    });
+    approved.publish(now);
+    outsideScope.publish(now);
+    for (const product of [approved, unpublished, outsideScope]) await repository.save(product);
+
+    const request = { page: 1, pageSize: 1, ecommerceProductIds: [approved.id, unpublished.id] };
+    const visible = await repository.list({ ...request, q: 'Rodamiento' });
+    expect(visible.items.map((product) => product.id)).toEqual([approved.id]);
+    expect(visible.total).toBe(1);
+    await expect(repository.list({ ...request, q: 'Privado' })).resolves.toEqual({
+      items: [],
+      total: 0,
+    });
+    await expect(repository.list({ ...request, ecommerceProductIds: [] })).resolves.toEqual({
+      items: [],
+      total: 0,
+    });
+  });
+
   it('returns null for an unknown id', async () => {
     expect(await repository.findById(newUuid())).toBeNull();
   });

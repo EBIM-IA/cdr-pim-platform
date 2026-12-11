@@ -6,6 +6,7 @@ import { createLogger, sanitizeLogText } from '@cdr/shared';
 
 import { startHealthServer } from './health-server';
 import { AiEmbeddingHandler } from './handlers/ai-embedding.handler';
+import { AxAlertHandler } from './handlers/ax-alert.handler';
 import { SkeletonPingHandler } from './handlers/skeleton-ping.handler';
 import { JobConsumer } from './runtime/consumer';
 import { HandlerRegistry } from './runtime/handler-registry';
@@ -43,10 +44,13 @@ async function bootstrap(): Promise<void> {
         new InMemoryQueueAdapter();
 
   const imports = new ImportBatchHandler(env);
+  const embeddings = new AiEmbeddingHandler(env);
+  const axAlerts = new AxAlertHandler(env);
   const registry = new HandlerRegistry()
     .register(imports)
     .register(new SkeletonPingHandler())
-    .register(new AiEmbeddingHandler());
+    .register(embeddings)
+    .register(axAlerts);
 
   const consumer = new JobConsumer(queue, registry, logger, {
     maxMessages: env.QUEUE_MAX_MESSAGES,
@@ -76,6 +80,7 @@ async function bootstrap(): Promise<void> {
   });
 
   await consumer.start();
+  embeddings.startRefresh(logger);
 
   /**
    * Graceful shutdown.
@@ -90,8 +95,9 @@ async function bootstrap(): Promise<void> {
     shuttingDown = true;
     logger.info('Shutdown signal received; draining', { signal });
 
+    embeddings.stopRefresh();
     await consumer.stop(env.SHUTDOWN_TIMEOUT_MS);
-    await imports.close();
+    await Promise.all([imports.close(), embeddings.close(), axAlerts.close()]);
     await new Promise<void>((resolve) => healthServer.close(() => resolve()));
     if (queue instanceof SqsQueueAdapter) queue.destroy();
 

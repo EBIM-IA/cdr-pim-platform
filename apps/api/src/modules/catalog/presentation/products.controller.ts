@@ -14,12 +14,13 @@ import {
 import { openApiSchema } from '../../../shared/http/openapi';
 import { RequireCapabilities } from '../../../shared/http/capability.decorator';
 import { CurrentActor } from '../../../shared/http/current-actor.decorator';
+import { AllowEcommerceRead } from '../../../shared/http/ecommerce-read.decorator';
 import { ZodValidationPipe } from '../../../shared/http/zod-validation.pipe';
 import { type AuthenticatedActor, Capability } from '../../identity/domain/entities/role';
 import { CreateProductUseCase } from '../application/create-product.use-case';
 import { GetProductByIdUseCase } from '../application/get-product-by-id.use-case';
 import { ListProductsUseCase } from '../application/list-products.use-case';
-import { toProductDto } from './product.presenter';
+import { toEcommerceProductDto, toProductDto } from './product.presenter';
 
 /**
  * HTTP adapter for the catalog module.
@@ -38,14 +39,19 @@ export class ProductsController {
   ) {}
 
   @Get()
+  @AllowEcommerceRead()
   @ApiOperation({ summary: 'List products (offset pagination)' })
   @ApiOkResponse({ schema: openApiSchema(productListSchema) })
   async list(
     @Query(new ZodValidationPipe(productListQuerySchema)) query: ProductListQuery,
+    @CurrentActor() actor: AuthenticatedActor,
   ): Promise<ProductListDto> {
-    const { items, total } = await this.listProducts.execute(query);
+    const scope = actor.ecommerceProductIds;
+    const { items, total } = await this.listProducts.execute(
+      scope ? { ...query, ecommerceProductIds: scope } : query,
+    );
     return {
-      items: items.map(toProductDto),
+      items: items.map(scope ? toEcommerceProductDto : toProductDto),
       page: query.page,
       pageSize: query.pageSize,
       total,
@@ -53,10 +59,16 @@ export class ProductsController {
   }
 
   @Get(':id')
+  @AllowEcommerceRead()
   @ApiOperation({ summary: 'Get one product by its identifier' })
   @ApiOkResponse({ schema: openApiSchema(productSchema) })
-  async findOne(@Param('id') id: string): Promise<ProductDto> {
-    return toProductDto(await this.getProductById.execute(id));
+  async findOne(
+    @Param('id') id: string,
+    @CurrentActor() actor: AuthenticatedActor,
+  ): Promise<ProductDto> {
+    const scope = actor.ecommerceProductIds;
+    const product = await this.getProductById.execute(id, scope);
+    return scope ? toEcommerceProductDto(product) : toProductDto(product);
   }
 
   @Post()

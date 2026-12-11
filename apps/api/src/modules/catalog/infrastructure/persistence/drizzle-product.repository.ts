@@ -4,7 +4,7 @@ import { and, count, eq, ilike, inArray, or, type SQL } from 'drizzle-orm';
 
 import type { Database } from '../../../../database/drizzle.client';
 import { DATABASE } from '../../../../shared/tokens';
-import { Product, type ProductStatus } from '../../domain/entities/product';
+import { Product, ProductStatus } from '../../domain/entities/product';
 import { ProductIdentifier } from '../../domain/entities/product-identifier';
 import type {
   ProductListOptions,
@@ -30,7 +30,7 @@ function escapeLikePattern(value: string): string {
  */
 @Injectable()
 export class DrizzleProductRepository implements ProductRepositoryPort {
-  constructor(@Inject(DATABASE) private readonly db: Database) {}
+  constructor(@Inject(DATABASE) private readonly db: Pick<Database, 'select' | 'transaction'>) {}
 
   async findById(id: Uuid): Promise<Product | null> {
     const rows = await this.db.select().from(products).where(eq(products.id, id)).limit(1);
@@ -52,12 +52,19 @@ export class DrizzleProductRepository implements ProductRepositoryPort {
   }> {
     const offset = (options.page - 1) * options.pageSize;
     const filters: SQL[] = [];
+    const ecommerceIds = options.ecommerceProductIds;
+    if (ecommerceIds) {
+      filters.push(
+        inArray(products.id, ecommerceIds),
+        eq(products.status, ProductStatus.Published),
+      );
+    }
     if (options.q) {
       const pattern = `%${escapeLikePattern(options.q)}%`;
       const search = or(
         ilike(products.sku, pattern),
         ilike(products.name, pattern),
-        ilike(products.description, pattern),
+        ecommerceIds ? undefined : ilike(products.description, pattern),
         ilike(products.brand, pattern),
       );
       if (search) filters.push(search);

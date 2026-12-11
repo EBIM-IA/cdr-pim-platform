@@ -1105,7 +1105,6 @@ export function PublicationWorkspace({
           {[
             ['PrestaShop', 'Pendiente de conexión'],
             ['Uso interno CDR', 'Activo'],
-            ['Toma de pedidos', 'Fuera de fase'],
             ['ERP retorno', 'ERP es origen'],
           ].map(([label, state]) => (
             <Row key={label!} label={label!}>

@@ -49,7 +49,8 @@ export class OpenAiEmbeddingAdapter implements EmbeddingProviderPort {
           }
           results.push({
             vector: item.embedding,
-            model: response.model,
+            // The configured model is also the index key used by the worker and API.
+            model: this.model,
             dimensions: item.embedding.length,
           });
         }

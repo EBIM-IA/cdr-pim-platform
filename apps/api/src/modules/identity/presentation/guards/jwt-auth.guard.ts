@@ -5,6 +5,11 @@ import type { Request } from 'express';
 
 import { ModulePolicyUseCase } from '../../application/module-policy.use-case';
 import { PUBLIC_ROUTE } from '../../../../shared/http/public.decorator';
+import { ALLOW_ECOMMERCE_READ } from '../../../../shared/http/ecommerce-read.decorator';
+import {
+  ECOMMERCE_ACCESS,
+  type EcommerceAccessPort,
+} from '../../domain/ports/ecommerce-access.port';
 import { TOKEN_SERVICE, type TokenServicePort } from '../../domain/ports/token-service.port';
 
 /**
@@ -18,6 +23,7 @@ export class JwtAuthGuard implements CanActivate {
     private readonly reflector: Reflector,
     @Inject(TOKEN_SERVICE) private readonly tokens: TokenServicePort,
     private readonly modulePolicies: ModulePolicyUseCase,
+    @Inject(ECOMMERCE_ACCESS) private readonly ecommerceAccess?: EcommerceAccessPort,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -34,6 +40,16 @@ export class JwtAuthGuard implements CanActivate {
     }
     const token = header.slice(7).trim();
     if (!token) throw new UnauthorizedError('Missing bearer token');
+    if (
+      this.ecommerceAccess &&
+      this.reflector.get<boolean>(ALLOW_ECOMMERCE_READ, context.getHandler())
+    ) {
+      const ecommerceActor = await this.ecommerceAccess.verify(token);
+      if (ecommerceActor) {
+        request.actor = ecommerceActor;
+        return true;
+      }
+    }
     request.actor = await this.modulePolicies.resolve(await this.tokens.verifyAccessToken(token));
     return true;
   }
