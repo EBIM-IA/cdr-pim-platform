@@ -3,7 +3,7 @@
   "info": {
     "title": "CDR PIM — Integración Sismetic / Dynamics AX (QAS)",
     "version": "1.2.0-qas-inbound",
-    "description": "Contrato AX → PIM v1.2. La dirección confirmada es de una sola vía:\nAX envía la información y el PIM la recibe.\n\nEl lote y cada producto se validan y se guardan en un buzón persistente antes del 202.\nReenviar el mismo idLote y contenido es idempotente; cambiar su contenido responde 409.\nestado=RECIBIDO significa que la información quedó guardada en el PIM, todavía sin\naplicar reglas de actualización al catálogo maestro.\n\nSe admiten de 1 a 100 productos, con un máximo de 512 KiB por solicitud.\nCada codigoArticulo debe ser único dentro del lote. El transporte acepta lotes v1.1\ny registra advertencias por los campos de negocio que falten.\n\nLos nuevos envíos incluyen la ruta completa de categoría con los tres niveles.\nEl campo codigoLinea es opcional y se conserva por compatibilidad.\n\nSe admite el formato Sismetic con categorizacion, especificacionObservacion e indicadores\n\"0\"/\"1\". En ese formato las fechas sin zona se interpretan como UTC-05:00, se requiere\nfechaModificacion y el PIM genera un idLote estable cuando el emisor lo omite.\n\nLa conectividad final de AX será Site-to-Site VPN + ALB interno. Este host público no es\nla ruta de producción. Un servidor AX sin salida a Internet no puede alcanzarlo."
+    "description": "Contrato AX → PIM v1.2. La dirección confirmada es de una sola vía:\nAX envía la información y el PIM la recibe.\n\nEl lote y cada producto se validan y se guardan en un buzón persistente antes del 202.\nReenviar el mismo idLote y contenido es idempotente; cambiar su contenido responde 409.\nestado=RECIBIDO significa que la información quedó guardada en el PIM, todavía sin\naplicar reglas de actualización al catálogo maestro.\n\nSe admiten de 1 a 1000 productos, con un máximo de 5120 KiB por solicitud.\nSi un lote supera el límite en bytes, divídalo y use un idLote distinto para cada envío.\nCada codigoArticulo debe ser único dentro del lote. El transporte acepta lotes v1.1\ny registra advertencias por los campos de negocio que falten.\n\nLos nuevos envíos incluyen la ruta completa de categoría con los tres niveles.\nEl campo codigoLinea es opcional y se conserva por compatibilidad.\n\nSe admite el formato Sismetic con categorizacion, especificacionObservacion e indicadores\n\"0\"/\"1\". En ese formato las fechas sin zona se interpretan como UTC-05:00, se requiere\nfechaModificacion y el PIM genera un idLote estable cuando el emisor lo omite.\n\nLa conectividad final de AX será Site-to-Site VPN + ALB interno. Este host público no es\nla ruta de producción. Un servidor AX sin salida a Internet no puede alcanzarlo."
   },
   "servers": [
     {
@@ -296,7 +296,7 @@
             }
           },
           "413": {
-            "description": "El JSON supera el límite de 512 KiB.",
+            "description": "El JSON supera el límite de 5120 KiB.",
             "headers": {
               "X-Correlation-Id": {
                 "$ref": "#/components/headers/CorrelationId"
@@ -314,7 +314,7 @@
                         "code": "PAYLOAD_TOO_LARGE",
                         "message": "Request body exceeds the size limit",
                         "details": {
-                          "limitBytes": 524288
+                          "limitBytes": 5242880
                         },
                         "correlationId": "6f1c2a54-3b1e-4c47-9d0e-2a7f5b8c9d10",
                         "timestamp": "2026-09-28T15:30:01.000Z",
@@ -537,7 +537,7 @@
               },
               "productos": {
                 "minItems": 1,
-                "maxItems": 100,
+                "maxItems": 1000,
                 "type": "array",
                 "items": {
                   "type": "object",
@@ -652,7 +652,7 @@
               },
               "productos": {
                 "minItems": 1,
-                "maxItems": 100,
+                "maxItems": 1000,
                 "type": "array",
                 "items": {
                   "type": "object",

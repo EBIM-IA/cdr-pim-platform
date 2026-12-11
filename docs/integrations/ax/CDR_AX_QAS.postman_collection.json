@@ -1112,7 +1112,7 @@
           }
         },
         {
-          "name": "8. Lote de 101 productos",
+          "name": "8. Lote de 1.001 productos",
           "event": [
             {
               "listen": "prerequest",
@@ -1120,7 +1120,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "const idLote = `AX-QAS-COUNT-${pm.variables.replaceIn('{{$guid}}')}`;",
-                  "const productos = Array.from({ length: 101 }, (_, index) => ({ codigoArticulo: String(index).padStart(6, '0'), codigoProveedor: 'PRV-001', codigoLinea: 'CAT-EJEMPLO-001' }));",
+                  "const productos = Array.from({ length: 1001 }, (_, index) => ({ codigoArticulo: String(index).padStart(6, '0'), codigoProveedor: 'PRV-001', codigoLinea: 'CAT-EJEMPLO-001' }));",
                   "pm.variables.set('tooManyProductsPayload', JSON.stringify({ idLote, fechaEnvio: new Date().toISOString(), productos }));"
                 ]
               }
@@ -1164,7 +1164,7 @@
               "host": ["{{baseUrl}}"],
               "path": ["api", "v1", "productos", "sincronizar"]
             },
-            "description": "Envía 101 códigos distintos en un cuerpo pequeño. Esperado 400 VALIDATION_FAILED en productos.",
+            "description": "Envía 1.001 códigos distintos en un cuerpo que cabe en el límite de bytes. Esperado 400 VALIDATION_FAILED en productos.",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -1233,7 +1233,7 @@
           }
         },
         {
-          "name": "10. Cuerpo mayor a 512 KiB",
+          "name": "10. Cuerpo mayor a 5 MiB",
           "event": [
             {
               "listen": "prerequest",
@@ -1243,7 +1243,7 @@
                   "const idLote = `AX-QAS-LARGE-${pm.variables.replaceIn('{{$guid}}')}`;",
                   "const productos = [{ codigoArticulo: '000123', codigoProveedor: 'PRV-001', codigoLinea: 'CAT-EJEMPLO-001' }];",
                   "const payload = JSON.stringify({ idLote, fechaEnvio: new Date().toISOString(), productos });",
-                  "pm.variables.set('oversizedPayload', payload.padEnd(512 * 1024 + 1, ' '));"
+                  "pm.variables.set('oversizedPayload', payload.padEnd(5 * 1024 * 1024 + 1, ' '));"
                 ]
               }
             },
@@ -1255,7 +1255,7 @@
                   "pm.test('HTTP 413', () => pm.response.to.have.status(413));",
                   "const error = pm.response.json().error;",
                   "pm.test('PAYLOAD_TOO_LARGE', () => pm.expect(error.code).to.eql('PAYLOAD_TOO_LARGE'));",
-                  "pm.test('limitBytes', () => pm.expect(error.details.limitBytes).to.eql(512 * 1024));",
+                  "pm.test('limitBytes', () => pm.expect(error.details.limitBytes).to.eql(5 * 1024 * 1024));",
                   "pm.test('correlationId propagado', () => pm.expect(error.correlationId).to.eql(pm.response.headers.get('X-Correlation-Id')));"
                 ]
               }
@@ -1287,7 +1287,7 @@
               "host": ["{{baseUrl}}"],
               "path": ["api", "v1", "productos", "sincronizar"]
             },
-            "description": "Supera 524 288 bytes. Esperado 413 PAYLOAD_TOO_LARGE con límite y correlationId.",
+            "description": "Supera 5.242.880 bytes. Esperado 413 PAYLOAD_TOO_LARGE con límite y correlationId.",
             "auth": {
               "type": "bearer",
               "bearer": [

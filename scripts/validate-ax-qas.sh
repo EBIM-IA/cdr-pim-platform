@@ -8,6 +8,8 @@ SYNC_URL="$API_URL/productos/sincronizar"
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 EXAMPLE_FILE="$SCRIPT_DIR/../docs/integrations/ax/CDR_PIM_AX_v1.2_ejemplo_lote.json"
 SISMETIC_EXAMPLE_FILE="$SCRIPT_DIR/../docs/integrations/ax/CDR_PIM_AX_sismetic_ejemplo_lote.json"
+MAX_PRODUCTS=1000
+MAX_BODY_BYTES=$((5 * 1024 * 1024))
 
 if [[ "$BASE_URL" != https://* ]]; then
   echo "ERROR: AX_QAS_BASE_URL debe usar HTTPS." >&2
@@ -110,7 +112,7 @@ assert_validation_issue() {
 }
 
 echo "Validando receptor AX en $BASE_URL"
-echo "La prueba creará tres lotes identificables en el buzón de QAS."
+echo "La prueba creará tres lotes identificables en el buzón de QAS, uno con $MAX_PRODUCTS artículos ficticios."
 
 HEALTH_CODE="$(request health GET "$API_URL/health/ready" no)"
 assert_status health 200 "$HEALTH_CODE"
@@ -126,12 +128,29 @@ grep -qi '^x-cdr-ax-inbound: true' "$TEST_DIR/auth_check.headers"
 
 BATCH_ID="AX-QAS-SMOKE-$(date -u +%Y%m%d%H%M%S)-$$"
 SENT_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-VALID_PAYLOAD="$(jq -c \
+SMALL_PAYLOAD="$(jq -c \
   --arg idLote "$BATCH_ID" \
   --arg fechaEnvio "$SENT_AT" \
   '.idLote = $idLote | .fechaEnvio = $fechaEnvio | .productos[].fechaModificacion = $fechaEnvio | del(.productos[].codigoLinea)' \
   "$EXAMPLE_FILE")"
+VALID_PAYLOAD="$(jq -c --argjson count "$MAX_PRODUCTS" '
+  .idLote as $batchId | .productos[0] as $product | .productos = [
+    range($count) as $index | $product
+    | .codigoArticulo = "\($batchId)-\($index + 1)"
+    | .codigoProveedor = "PRV-QAS-SMOKE"
+    | .codigoUnificador = "\($batchId)-UNI-\($index + 1)"
+    | .marca = "QAS SMOKE"
+    | .descripcion = "Artículo ficticio para validación de lotes AX"
+    | .ecommerce = false | .bloqueadoVenta = true | .bloqueadoCompra = true
+    | .especificacionTecnica = ("X" * 700)
+  ]
+' <<<"$SMALL_PAYLOAD")"
 VALID_COUNT="$(jq -r '.productos | length' <<<"$VALID_PAYLOAD")"
+VALID_BYTES="$(printf '%s' "$VALID_PAYLOAD" | wc -c)"
+if (( VALID_COUNT != MAX_PRODUCTS || VALID_BYTES <= 512 * 1024 || VALID_BYTES > MAX_BODY_BYTES )); then
+  echo "ERROR: el lote de prueba debe tener $MAX_PRODUCTS productos y superar 512 KiB sin exceder $MAX_BODY_BYTES bytes." >&2
+  exit 2
+fi
 
 VALID_CODE="$(request valid_v12 POST "$SYNC_URL" yes "$VALID_PAYLOAD")"
 assert_status valid_v12 202 "$VALID_CODE"
@@ -159,14 +178,14 @@ CONFLICT_CODE="$(request conflict POST "$SYNC_URL" yes "$CONFLICT_PAYLOAD")"
 assert_status conflict 409 "$CONFLICT_CODE"
 jq -e '.error.code == "CONFLICT"' "$TEST_DIR/conflict.body" >/dev/null
 
-NO_TOKEN_CODE="$(request no_token POST "$SYNC_URL" no "$VALID_PAYLOAD")"
+NO_TOKEN_CODE="$(request no_token POST "$SYNC_URL" no "$SMALL_PAYLOAD")"
 assert_status no_token 401 "$NO_TOKEN_CODE"
 jq -e '.error.code == "UNAUTHORIZED"' "$TEST_DIR/no_token.body" >/dev/null
 
 LEGACY_PAYLOAD="$(jq -c '.idLote += "-V11" | .productos |= [.[0] | {
   codigoArticulo, codigoProveedor, codigoUnificador, codigoLinea: "RODAMIENTOS",
   tipoAplicacion, marca, fechaModificacion
-}]' <<<"$VALID_PAYLOAD")"
+}]' <<<"$SMALL_PAYLOAD")"
 LEGACY_CODE="$(request valid_v11 POST "$SYNC_URL" yes "$LEGACY_PAYLOAD")"
 assert_status valid_v11 202 "$LEGACY_CODE"
 jq -e --arg id "$BATCH_ID-V11" \
@@ -196,28 +215,28 @@ jq -e --arg id "$SISMETIC_BATCH_ID" --argjson count "$SISMETIC_COUNT" \
   "$TEST_DIR/status_sismetic.body" >/dev/null
 
 assert_validation_issue invalid_code \
-  "$(jq -c '.idLote += "-INVALID" | .productos[0].codigoArticulo = 123' <<<"$VALID_PAYLOAD")" \
+  "$(jq -c '.idLote += "-INVALID" | .productos[0].codigoArticulo = 123' <<<"$SMALL_PAYLOAD")" \
   productos.0.codigoArticulo
 assert_validation_issue invalid_flag \
-  "$(jq -c '.idLote += "-FLAG" | .productos[0].ecommerce = "SI"' <<<"$VALID_PAYLOAD")" \
+  "$(jq -c '.idLote += "-FLAG" | .productos[0].ecommerce = "SI"' <<<"$SMALL_PAYLOAD")" \
   productos.0.ecommerce
 assert_validation_issue invalid_date \
-  "$(jq -c '.idLote += "-DATE" | .productos[0].fechaModificacion |= sub("Z$"; "")' <<<"$VALID_PAYLOAD")" \
+  "$(jq -c '.idLote += "-DATE" | .productos[0].fechaModificacion |= sub("Z$"; "")' <<<"$SMALL_PAYLOAD")" \
   productos.0.fechaModificacion
 assert_validation_issue sismetic_missing_date \
   "$(jq -c 'del(.productos[0].fechaModificacion)' <<<"$SISMETIC_PAYLOAD")" \
   productos.0.fechaModificacion
 assert_validation_issue duplicate_product \
-  "$(jq -c '.idLote += "-DUPLICATE" | .productos[1].codigoArticulo = .productos[0].codigoArticulo' <<<"$VALID_PAYLOAD")" \
+  "$(jq -c '.idLote += "-DUPLICATE" | .productos[1].codigoArticulo = .productos[0].codigoArticulo' <<<"$SMALL_PAYLOAD")" \
   productos.1.codigoArticulo
 assert_validation_issue too_many_products \
-  "$(jq -c '.idLote += "-COUNT" | .productos[0] as $product | .productos = [range(101) | ("000" + tostring) as $code | $product | .codigoArticulo = $code]' <<<"$VALID_PAYLOAD")" \
+  "$(jq -c --argjson count "$((MAX_PRODUCTS + 1))" '.idLote += "-COUNT" | .productos[0] as $product | .productos = [range($count) | ("000" + tostring) as $code | $product | .codigoArticulo = $code]' <<<"$SMALL_PAYLOAD")" \
   productos
 
-OVERSIZED_PAYLOAD="$(jq -c '.idLote += "-LARGE" | .sistemaOrigen = ("X" * (512 * 1024))' <<<"$VALID_PAYLOAD")"
+OVERSIZED_PAYLOAD="$(jq -c --argjson bytes "$MAX_BODY_BYTES" '.idLote += "-LARGE" | .sistemaOrigen = ("X" * $bytes)' <<<"$SMALL_PAYLOAD")"
 OVERSIZED_CODE="$(request oversized POST "$SYNC_URL" yes "$OVERSIZED_PAYLOAD")"
 assert_status oversized 413 "$OVERSIZED_CODE"
-jq -e '.error.code == "PAYLOAD_TOO_LARGE" and .error.details.limitBytes == 524288 and (.error.correlationId | length > 0)' \
+jq -e --argjson bytes "$MAX_BODY_BYTES" '.error.code == "PAYLOAD_TOO_LARGE" and .error.details.limitBytes == $bytes and (.error.correlationId | length > 0)' \
   "$TEST_DIR/oversized.body" >/dev/null
 
 echo

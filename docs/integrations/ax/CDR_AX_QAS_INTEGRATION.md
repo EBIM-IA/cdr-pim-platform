@@ -15,6 +15,8 @@ Para los nuevos envíos, AX informa la ruta completa del árbol de categorías c
 
 La URL base de QAS es `https://pim-qas.casadelruliman.com`. Ambos endpoints requieren `Authorization: Bearer <token-de-integracion>`. El token de QAS se entrega por canal seguro y se renueva mediante rotación coordinada. Para el POST, envíe JSON UTF-8 con `Content-Type: application/json`. Puede incluir `X-Correlation-Id` con hasta 200 caracteres para rastrear la solicitud.
 
+Cada POST admite hasta **1.000 productos** y **5 MiB de JSON (5.242.880 bytes)**. Una carga de 40.000 artículos puede enviarse en 40 lotes de 1.000 si cada JSON cabe en ese tamaño. Si un lote supera el límite en bytes, divídalo en envíos más pequeños y asigne a cada uno su propio `idLote`.
+
 ## Formato Sismetic
 
 El [JSON de ejemplo](./CDR_PIM_AX_sismetic_ejemplo_lote.json) conserva los datos de la especificación y corrige la llave de apertura del segundo producto y las comillas del texto `CON ABS`.
@@ -31,7 +33,7 @@ curl -sS -i https://pim-qas.casadelruliman.com/api/v1/productos/sincronizar \
 | Campo del lote  | Regla                                                                              |
 | --------------- | ---------------------------------------------------------------------------------- |
 | `fechaEnvio`    | Obligatoria, fecha y hora ISO 8601                                                 |
-| `productos`     | Obligatorio, arreglo de 1 a 100 artículos                                          |
+| `productos`     | Obligatorio, arreglo de 1 a 1.000 artículos                                        |
 | `idLote`        | Texto opcional no vacío de hasta 128 caracteres. El PIM lo genera cuando se omite. |
 | `sistemaOrigen` | Opcional, texto de hasta 60 caracteres o `null`                                    |
 
@@ -88,7 +90,7 @@ El [JSON ilustrativo v1.2](./CDR_PIM_AX_v1.2_ejemplo_lote.json) muestra cómo en
 | `idLote`        | Texto        | Obligatorio, no vacío, máximo 128 caracteres  |
 | `fechaEnvio`    | Fecha y hora | Obligatoria, ISO 8601 con `Z` u offset        |
 | `sistemaOrigen` | Texto        | Opcional, admite `null`, máximo 60 caracteres |
-| `productos`     | Lista        | Obligatoria, de 1 a 100 productos             |
+| `productos`     | Lista        | Obligatoria, de 1 a 1.000 productos           |
 
 | Campo de cada producto  | Tipo y máximo | Entrega v1.2                                                                |
 | ----------------------- | ------------- | --------------------------------------------------------------------------- |
@@ -123,22 +125,22 @@ Para activar el envío, configura la cola SQS y las variables `PIM_EMAIL_API_URL
 
 ## Respuestas y límites
 
-| HTTP | Estado o código          | Caso                                                                         |
-| ---- | ------------------------ | ---------------------------------------------------------------------------- |
-| 202  | `RECIBIDO`               | Lote guardado o reintento con contenido idéntico                             |
-| 200  | `RECIBIDO`               | Consulta de un lote recibido                                                 |
-| 400  | `VALIDATION_FAILED`      | Campos ausentes, desconocidos o inválidos, duplicados o más de 100 productos |
-| 400  | `BAD_REQUEST`            | JSON con sintaxis inválida                                                   |
-| 401  | `UNAUTHORIZED`           | Falta el token de integración o es inválido                                  |
-| 404  | `NOT_FOUND`              | Lote inexistente o receptor deshabilitado                                    |
-| 409  | `CONFLICT`               | Mismo `idLote` con contenido diferente                                       |
-| 413  | `PAYLOAD_TOO_LARGE`      | El cuerpo del POST supera 512 KiB (524 288 bytes)                            |
-| 429  | `TOO_MANY_REQUESTS`      | Se exceden 30 solicitudes por minuto por IP. Incluye `Retry-After`           |
-| 503  | `DEPENDENCY_UNAVAILABLE` | El PIM no pudo confirmar la recepción por una dependencia no disponible      |
+| HTTP | Estado o código          | Caso                                                                           |
+| ---- | ------------------------ | ------------------------------------------------------------------------------ |
+| 202  | `RECIBIDO`               | Lote guardado o reintento con contenido idéntico                               |
+| 200  | `RECIBIDO`               | Consulta de un lote recibido                                                   |
+| 400  | `VALIDATION_FAILED`      | Campos ausentes, desconocidos o inválidos, duplicados o más de 1.000 productos |
+| 400  | `BAD_REQUEST`            | JSON con sintaxis inválida                                                     |
+| 401  | `UNAUTHORIZED`           | Falta el token de integración o es inválido                                    |
+| 404  | `NOT_FOUND`              | Lote inexistente o receptor deshabilitado                                      |
+| 409  | `CONFLICT`               | Mismo `idLote` con contenido diferente                                         |
+| 413  | `PAYLOAD_TOO_LARGE`      | El cuerpo del POST supera 5 MiB (5.242.880 bytes)                              |
+| 429  | `TOO_MANY_REQUESTS`      | Se exceden 30 solicitudes por minuto por IP. Incluye `Retry-After`             |
+| 503  | `DEPENDENCY_UNAVAILABLE` | El PIM no pudo confirmar la recepción por una dependencia no disponible        |
 
 Los errores incluyen `error.correlationId`, además del encabezado `X-Correlation-Id`. En los errores de validación, `error.details.issues` identifica las rutas con problemas. Para un artículo duplicado en la segunda fila, la ruta es `productos.1.codigoArticulo`. El `413` indica el máximo en `error.details.limitBytes`.
 
-Ante un `503`, reintente con el mismo contenido. Si el lote llevaba `idLote`, conserve ese valor.
+Ante un `503`, reintente con el mismo contenido. Si el lote llevaba `idLote`, conserve ese valor. Ante un `429`, espere lo indicado en `Retry-After` antes de reenviar el lote.
 
 ## Persistencia y seguridad
 

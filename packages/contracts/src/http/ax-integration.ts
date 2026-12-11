@@ -203,8 +203,8 @@ export const AX_SYNC_ROUTE = {
 export const AX_SYNC_PATH = `/${AX_SYNC_ROUTE.controller}/${AX_SYNC_ROUTE.action}` as const;
 export const AX_SYNC_STATUS_ROUTE = 'sincronizaciones' as const;
 export const AX_ID_LOTE_MAX_LENGTH = 128;
-export const AX_MAX_PRODUCTS = 100;
-export const AX_MAX_BODY_BYTES = 512 * 1024;
+export const AX_MAX_PRODUCTS = 1000;
+export const AX_MAX_BODY_BYTES = 5 * 1024 * 1024;
 export const AX_TIPOS_APLICACION = ['AUTOMOTRIZ', 'INDUSTRIAL', 'AUTOMOTRIZ E INDUSTRIAL'] as const;
 export const AX_FRECUENCIAS = ['X', 'Y', 'Z', 'D', 'N'] as const;
 const axRequiredCode = (max: number) =>

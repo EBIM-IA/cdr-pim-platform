@@ -4,7 +4,7 @@
 
 - AX/Sismetic envía los productos al PIM. El lote y sus registros se guardan antes de responder `202 RECIBIDO`. La consulta de recepción se hace en `GET /api/v1/productos/sincronizaciones/{idLote}`.
 - El mismo `idLote` con el mismo hash devuelve el recibo. Con un hash distinto, la respuesta es `409`.
-- La [guía del contrato v1.2](./CDR_AX_QAS_INTEGRATION.md) define el envío de la ruta completa de tres niveles. Los lotes anteriores pueden conservar `codigoLinea`. El transporte admite de 1 a 100 productos y hasta 512 KiB por lote.
+- La [guía del contrato v1.2](./CDR_AX_QAS_INTEGRATION.md) define el envío de la ruta completa de tres niveles. Los lotes anteriores pueden conservar `codigoLinea`. El transporte admite de 1 a 1.000 productos y hasta 5 MiB por lote.
 - En el formato Sismetic se pueden enviar los niveles por separado o en `categorizacion`. Cuando se omite `idLote`, el PIM genera un identificador. El monitor registra advertencias por los niveles faltantes y por `codigoProveedor` ausente.
 - La ruta completa informada por AX determina la categoría y la plantilla del SKU. La referencia para las pruebas es la hoja `CATEGORIAS-BUSQUEDA` del Excel de plantillas compartido por Casa del Rulimán.
 - Los productos nuevos de AX deben crearse en el PIM. Después se completan los datos faltantes de la plantilla mediante IA e integraciones. Casa del Rulimán confirmó que AX enviará completos sus campos obligatorios.
@@ -23,7 +23,7 @@ El brief «Contrato AX → PIM v1.2» del 30 de noviembre de 2026 remite a la «
 | 5   | Mensajes antiguos                   | Usar `fechaModificacion` y descartar la fila como `ANTIGUO` si es anterior a la última aplicada.          |
 | 6   | Mapeo exacto de categoría           | Validar con un lote de Sismetic la correspondencia entre la ruta de AX y el árbol compartido.             |
 | 7   | Resultado por producto              | `CREADO`, `ACTUALIZADO`, `SIN_CAMBIOS`, `ANTIGUO`, `RECHAZADO` o `CONFLICTO`.                             |
-| 8   | Frecuencia y reintentos             | Cambios cada 15 minutos y carga inicial en lotes de 100. Confirmar la ventana de reintentos.              |
+| 8   | Frecuencia y reintentos             | Cambios cada 15 minutos y carga inicial en lotes de hasta 1.000. Confirmar la ventana de reintentos.      |
 | 9   | Seguridad y conectividad productiva | Red privada o VPN y credencial propia de producción. Confirmar el mecanismo de rotación.                  |
 | —   | Bajas                               | Marcar `bloqueadoVenta` y `bloqueadoCompra` como `true`.                                                  |
 | —   | Frecuencia y tipo de aplicación     | Confirmar las listas publicadas y el significado de los códigos de frecuencia.                            |
