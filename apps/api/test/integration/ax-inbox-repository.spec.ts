@@ -6,6 +6,7 @@ import { ReceiveAxBatchUseCase } from '../../src/modules/ax-integration/applicat
 import type { AxInboxBatch } from '../../src/modules/ax-integration/domain/ports/ax-inbox.repository.port';
 import { DrizzleAxInboxRepository } from '../../src/modules/ax-integration/infrastructure/persistence/drizzle-ax-inbox.repository';
 import { PostgresAxAlerts } from '../../src/modules/ax-integration/infrastructure/persistence/postgres-ax-alerts.adapter';
+import { PostgresAxInboxReadModel } from '../../src/modules/workspaces/infrastructure/postgres-ax-inbox-read-model';
 import { type TestDatabase, createTestDatabase } from './database.helper';
 
 const request = {
@@ -87,6 +88,45 @@ describe('DrizzleAxInboxRepository', () => {
       SELECT count(*)::int AS count FROM ax_inbound_batches
     `;
     expect(countRow?.count).toBe(1);
+  });
+
+  it('retains all 1000 products in order after replaying the same batch', async () => {
+    const products = Array.from({ length: 1000 }, (_, index) => ({
+      codigoArticulo: String(index + 1).padStart(6, '0'),
+      codigoProveedor: 'PRV-01',
+      codigoUnificador: 'UNI-9',
+      categoriaNivel1: 'LUBRICANTES',
+      categoriaNivel2: 'ACEITES',
+      categoriaNivel3: 'MOTORES GASOLINA',
+      tipoAplicacion: 'AUTOMOTRIZ',
+      marca: 'PRUEBA AX',
+      frecuencia: 'X',
+      ecommerce: false,
+      bloqueadoVenta: true,
+      bloqueadoCompra: true,
+      especificacionTecnica: 'A'.repeat(1000),
+      fechaModificacion: '2026-10-21T11:30:00-05:00',
+    }));
+    const batch = { ...request, productos: products };
+    const receive = new ReceiveAxBatchUseCase(
+      repository,
+      new FixedClock(new Date('2026-10-21T17:01:00Z')),
+      silentLogger,
+    );
+    const first = await receive.execute(batch);
+    expect(first).toMatchObject({ estado: 'RECIBIDO', registrosRecibidos: 1000 });
+    await expect(receive.execute(batch)).resolves.toMatchObject({
+      idLote: first.idLote,
+      fechaRecepcion: first.fechaRecepcion,
+      registrosRecibidos: first.registrosRecibidos,
+    });
+
+    const monitor = new PostgresAxInboxReadModel(database.sql);
+    const stored = await monitor.read({ axBatchId: first.idLote, pageSize: 1000 });
+    expect(stored.totalBatches).toBe(1);
+    expect(stored.totalRecords).toBe(1000);
+    expect(stored.selectedBatch).toMatchObject({ recordCount: 1000, warningRecordCount: 0 });
+    expect(stored.records.map((row) => row.payload)).toEqual(products);
   });
 
   it('rejects reuse of idLote with different content', async () => {

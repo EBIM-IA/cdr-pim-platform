@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 
 import { type ApiEnv, loadApiEnv } from '@cdr/config';
-import { AX_MAX_BODY_BYTES, AX_MAX_PRODUCTS, axSyncRequestSchema } from '@cdr/contracts';
+import { axSyncRequestSchema } from '@cdr/contracts';
 import { ConflictError, type Logger } from '@cdr/shared';
 import type { INestApplication } from '@nestjs/common';
 import type { NestExpressApplication } from '@nestjs/platform-express';
@@ -400,7 +400,7 @@ describe('AX -> PIM inbound HTTP pipeline', () => {
     expect(inbox.batches[0]).toMatchObject({ warningRecordCount: 0, contractWarnings: [] });
   });
 
-  it('returns the issue path for a duplicate article and a batch with too many products', async () => {
+  it('returns the issue path for a duplicate article and rejects a batch of 1001 products', async () => {
     const product = batch.productos[0];
     const duplicate = await postFromAx()
       .send({ ...batch, productos: [product, product] })
@@ -412,7 +412,7 @@ describe('AX -> PIM inbound HTTP pipeline', () => {
     const oversized = await postFromAx()
       .send({
         ...batch,
-        productos: Array.from({ length: AX_MAX_PRODUCTS + 1 }, (_, index) => ({
+        productos: Array.from({ length: 1001 }, (_, index) => ({
           ...product,
           codigoArticulo: String(index),
         })),
@@ -424,40 +424,70 @@ describe('AX -> PIM inbound HTTP pipeline', () => {
     expect(inbox.batches).toHaveLength(0);
   });
 
-  it('stores a valid 100-product batch larger than 101 KiB', async () => {
-    const largeBatch = {
-      ...batch,
-      productos: Array.from({ length: AX_MAX_PRODUCTS }, (_, index) => ({
-        ...batch.productos[0],
-        codigoArticulo: String(index).padStart(6, '0'),
+  const completeProduct = {
+    codigoProveedor: 'PRV-01',
+    codigoUnificador: 'UNI-9',
+    tipoAplicacion: 'AUTOMOTRIZ',
+    marca: 'PRUEBA AX',
+    frecuencia: 'X',
+    ecommerce: false,
+    bloqueadoVenta: true,
+    bloqueadoCompra: true,
+  };
+  it.each([
+    {
+      format: 'v1.2',
+      envelope: batch,
+      fields: {
+        ...completeProduct,
+        categoriaNivel1: 'LUBRICANTES',
+        categoriaNivel2: 'ACEITES',
+        categoriaNivel3: 'MOTORES GASOLINA',
+        fechaModificacion: batch.fechaEnvio,
         especificacionTecnica: 'A'.repeat(1000),
-        ecommerce: false,
-        bloqueadoVenta: true,
-        bloqueadoCompra: false,
-      })),
-    };
-    expect(Buffer.byteLength(JSON.stringify(largeBatch))).toBeGreaterThan(101 * 1024);
+      },
+    },
+    {
+      format: 'Sismetic',
+      envelope: sismeticBatch,
+      fields: {
+        ...completeProduct,
+        ...sismeticBatch.productos[0],
+        especificacionObservacion: 'A'.repeat(1000),
+      },
+    },
+  ])(
+    'stores a valid $format batch of 1000 products above 512 KiB',
+    async ({ envelope, fields }) => {
+      const largeBatch = {
+        ...envelope,
+        productos: Array.from({ length: 1000 }, (_, index) => ({
+          ...fields,
+          codigoArticulo: String(index).padStart(6, '0'),
+        })),
+      };
+      expect(Buffer.byteLength(JSON.stringify(largeBatch))).toBeGreaterThan(512 * 1024);
 
-    const response = await postFromAx().send(largeBatch).expect(202);
-    expect(response.body).toMatchObject({
-      estado: 'RECIBIDO',
-      registrosRecibidos: AX_MAX_PRODUCTS,
-    });
-    expect(inbox.batches[0]?.productos).toEqual(largeBatch.productos);
-  });
+      const response = await postFromAx().send(largeBatch).expect(202);
+      expect(response.body).toMatchObject({ estado: 'RECIBIDO', registrosRecibidos: 1000 });
+      expect(inbox.batches[0]?.productos).toEqual(largeBatch.productos);
+      expect(inbox.batches[0]).toMatchObject({ warningRecordCount: 0, contractWarnings: [] });
+    },
+  );
 
-  it('rejects a JSON body above 512 KiB with a correlated 413', async () => {
+  it('rejects a JSON body one byte above 5 MiB with a correlated 413', async () => {
+    const maxBytes = 5 * 1024 * 1024;
     const json = JSON.stringify(batch);
     const response = await postFromAx()
       .set('x-correlation-id', 'ax-body-limit-test')
       .type('json')
-      .send(json.padEnd(AX_MAX_BODY_BYTES + 1))
+      .send(json.padEnd(maxBytes + 1))
       .expect(413);
 
     expect(response.headers['x-correlation-id']).toBe('ax-body-limit-test');
     expect(response.body.error).toMatchObject({
       code: 'PAYLOAD_TOO_LARGE',
-      details: { limitBytes: AX_MAX_BODY_BYTES },
+      details: { limitBytes: maxBytes },
       correlationId: 'ax-body-limit-test',
       path: PATH,
     });

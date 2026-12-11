@@ -93,6 +93,7 @@ function buildAxOpenApiDocument(
         'aplicar reglas de actualización al catálogo maestro.',
         '',
         `Se admiten de 1 a ${AX_MAX_PRODUCTS} productos, con un máximo de ${AX_MAX_BODY_BYTES / 1024} KiB por solicitud.`,
+        'Si un lote supera el límite en bytes, divídalo y use un idLote distinto para cada envío.',
         'Cada codigoArticulo debe ser único dentro del lote. El transporte acepta lotes v1.1',
         'y registra advertencias por los campos de negocio que falten.',
         '',
