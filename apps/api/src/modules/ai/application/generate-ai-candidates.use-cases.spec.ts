@@ -1,8 +1,10 @@
 import { createHash } from 'node:crypto';
 
 import { describe, expect, it, vi } from 'vitest';
+import { DOCX_MIME_TYPE } from '@cdr/contracts';
 import { type Clock, assertUuid } from '@cdr/shared';
 
+import { makeDocxFixture } from '../../../../test/fixtures/docx-fixture';
 import type { AuditPort } from '../../audit/domain/ports/audit.port';
 import type { DynamicCatalogRepositoryPort } from '../../catalog-schema/domain/ports/dynamic-catalog.repository.port';
 import { Product } from '../../catalog/domain/entities/product';
@@ -259,6 +261,48 @@ describe('ExtractAssetCandidatesUseCase', () => {
       }),
     );
     expect(JSON.stringify(record.mock.calls)).not.toContain('25.0 mm');
+  });
+
+  it('extracts text from a Word sheet and leaves its candidates for review', async () => {
+    const content = makeDocxFixture();
+    const asset = ProductAsset.rehydrate({
+      ...productAsset(DOCX_MIME_TYPE, 'FT', content.byteLength).toSnapshot(),
+      filename: 'ficha.docx',
+      checksum: createHash('sha256').update(content).digest('base64'),
+    });
+    const extract = vi.fn().mockResolvedValue({
+      model: 'gpt-6-luna',
+      attributes: [{ key: 'color', value: 'Naranja', confidence: 0.9 }],
+    });
+    const record = vi.fn();
+    const useCase = new ExtractAssetCandidatesUseCase(
+      { findById: vi.fn().mockResolvedValue(asset) } as unknown as ProductAssetRepositoryPort,
+      { get: vi.fn().mockResolvedValue(content) } as unknown as AssetBinaryStoragePort,
+      editableCatalog(['color']),
+      { model: 'gpt-6-luna', extract },
+      { maxBytes: 5 * 1_024 * 1_024 },
+      clock,
+      { record },
+    );
+
+    await expect(
+      useCase.execute(asset.toSnapshot().id, { expectedAttributes: [] }, actor),
+    ).resolves.toMatchObject({
+      candidates: [{ key: 'color', value: 'Naranja', confidence: 0.9 }],
+      baseline: { color: { value: null, version: 0 } },
+    });
+    expect(extract).toHaveBeenCalledWith({
+      fileName: 'ficha.docx',
+      mimeType: DOCX_MIME_TYPE,
+      content: expect.stringContaining('Color\tNaranja'),
+      expectedAttributes: ['color'],
+    });
+    expect(record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        changes: expect.objectContaining({ persisted: { after: false } }),
+      }),
+    );
+    expect(JSON.stringify(record.mock.calls)).not.toContain('Naranja');
   });
 
   it('rejects DWG before sending private bytes to the provider', async () => {

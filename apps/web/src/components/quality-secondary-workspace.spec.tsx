@@ -1,4 +1,5 @@
 import type { WorkspaceDto } from '@cdr/contracts';
+import { DOCX_MIME_TYPE } from '@cdr/contracts';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -274,7 +275,8 @@ describe('QualitySecondaryWorkspace', () => {
     const another = {
       ...asset,
       id: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
-      filename: 'documento_elegido.pdf',
+      filename: 'documento_elegido.docx',
+      mimeType: DOCX_MIME_TYPE,
     };
     window.history.replaceState(
       {},
@@ -284,8 +286,19 @@ describe('QualitySecondaryWorkspace', () => {
     mocks.fetchProduct.mockResolvedValue(product);
     mocks.listProductAssets.mockResolvedValue([asset, another]);
     render(<QualitySecondaryWorkspace view="extraction" workspace={workspace} />);
-    expect(await screen.findByText('documento_elegido.pdf', { selector: 'strong' })).toBeVisible();
-    expect(screen.getByLabelText('PDF o imagen persistida')).toHaveValue(another.id);
+    expect(await screen.findByText('documento_elegido.docx', { selector: 'strong' })).toBeVisible();
+    expect(screen.getByLabelText('Documento compatible (PDF, Word o imagen)')).toHaveValue(
+      another.id,
+    );
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Extraer candidatos' })).toBeEnabled(),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Extraer candidatos' }));
+    expect(mocks.extractAssetCandidates).toHaveBeenCalledWith(
+      another.id,
+      { expectedAttributes: ['diametro'] },
+      expect.any(AbortSignal),
+    );
   });
   it('keeps automatic merges at zero as an explicit invariant', () => {
     render(<QualitySecondaryWorkspace view="duplicates" workspace={workspace} />);

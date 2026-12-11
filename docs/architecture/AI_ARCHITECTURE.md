@@ -4,11 +4,11 @@ Decision: [ADR-007](../adr/ADR-007-openai-provider-adapter.md).
 
 ## Three ports, not one
 
-| Port                             | Signature                                   | Used by                               |
-| -------------------------------- | ------------------------------------------- | ------------------------------------- |
-| `EmbeddingProviderPort`          | `embed(texts[]) → EmbeddingResult[]`        | Semantic search indexing and querying |
-| `TextGenerationProviderPort`     | `generate({instruction, input}) → text`     | B2C descriptions from technical data  |
-| `DocumentExtractionProviderPort` | `extract({bytes, mimeType}) → attributes[]` | Attributes from supplier PDFs         |
+| Port                             | Signature                               | Used by                               |
+| -------------------------------- | --------------------------------------- | ------------------------------------- |
+| `EmbeddingProviderPort`          | `embed(texts[]) → EmbeddingResult[]`    | Semantic search indexing and querying |
+| `TextGenerationProviderPort`     | `generate({instruction, input}) → text` | B2C descriptions from technical data  |
+| `DocumentExtractionProviderPort` | `extract(request) → attributes[]`       | Attributes from supplier documents    |
 
 They are separate because their consumers, failure modes and cost profiles differ — and
 because a future provider may be the best choice for one and not the others.
@@ -61,20 +61,24 @@ replaced before enabling any OpenAI capability.
 
 Two authenticated API operations expose the provider without letting a model mutate the PIM:
 
-| Route                                              | Capability                             | Result                                          |
-| -------------------------------------------------- | -------------------------------------- | ----------------------------------------------- |
-| `POST /api/v1/ai/products/:id/commercial-proposal` | `catalog:read` + `ai-quality:execute`  | Commercial-copy candidate for human review      |
-| `POST /api/v1/ai/assets/:id/extraction-candidates` | `catalog:read` + `ai-document:extract` | Attribute candidates from an existing PDF/image |
+| Route                                              | Capability                             | Result                                                             |
+| -------------------------------------------------- | -------------------------------------- | ------------------------------------------------------------------ |
+| `POST /api/v1/ai/products/:id/commercial-proposal` | `catalog:read` + `ai-quality:execute`  | Commercial-copy candidate for human review                         |
+| `POST /api/v1/ai/assets/:id/extraction-candidates` | `catalog:read` + `ai-document:extract` | Attribute candidates from an existing PDF, image or Word datasheet |
 
-Both use the `ai` rate-limit profile. Responses always carry `persisted: false` and
-`requiresHumanReview: true`; accepting a candidate remains a separate, explicit catalogue action.
+Both use the `ai` rate-limit profile and return `requiresHumanReview: true`. The API saves
+candidates in the review queue. Accepting a candidate into the product record remains a separate,
+explicit catalogue action.
 The commercial proposal receives only the product core plus non-empty dynamic attributes already
 visible to the authenticated actor. The extraction route intersects the requested keys with the
 active template attributes that are visible and editable for that actor; an empty request means
 "all eligible keys", never unrestricted extraction. It rejects unsupported MIME types and
 oversized metadata before downloading, then verifies the stored byte length, SHA-256 and file
-signature before calling a provider. It accepts PDF/JPEG/PNG/WebP, caps output at 200 candidates,
-never returns the raw model transcript, and does not support DWG input.
+signature before calling a provider. It accepts PDF/JPEG/PNG/WebP and `.docx` technical sheets,
+caps output at 200 candidates, never returns the raw model transcript, and does not support DWG
+input. For Word, the API reads paragraphs and table cells locally with bounded ZIP expansion and
+passes the extracted text to the provider. Embedded images, macros and references to external
+resources are outside the text extraction path.
 
 Successful generation and extraction calls append audit entries with actor, provider model,
 token counts when available, bounded counts and `persisted: false`. Prompts, document bytes,

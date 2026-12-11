@@ -1,6 +1,7 @@
-import type { ProductAssetType } from '@cdr/contracts';
-import { PRODUCT_ASSET_MAX_BYTES } from '@cdr/contracts';
+import { DOCX_MIME_TYPE, PRODUCT_ASSET_MAX_BYTES, type ProductAssetType } from '@cdr/contracts';
 import { type Uuid, ValidationError, newUuid } from '@cdr/shared';
+
+import { isDocxFile } from '../../../../shared/documents/docx-reader';
 
 export type ProductAssetKind = 'image' | 'document';
 export type ProductAssetSource = 'manual' | 'bulk' | 'narviz';
@@ -35,7 +36,7 @@ export interface ValidatedAssetFile {
 }
 
 const TYPE_MIMES: Readonly<Record<ProductAssetType, readonly string[]>> = {
-  FT: ['application/pdf'],
+  FT: ['application/pdf', DOCX_MIME_TYPE],
   MSDS: ['application/pdf'],
   CERT: ['application/pdf', 'image/jpeg', 'image/png'],
   PLANO: ['application/pdf', 'image/jpeg', 'image/png', 'image/vnd.dwg'],
@@ -44,6 +45,7 @@ const TYPE_MIMES: Readonly<Record<ProductAssetType, readonly string[]>> = {
 
 const MIME_EXTENSIONS: Readonly<Record<string, readonly string[]>> = {
   'application/pdf': ['pdf'],
+  [DOCX_MIME_TYPE]: ['docx'],
   'image/jpeg': ['jpg', 'jpeg'],
   'image/png': ['png'],
   'image/webp': ['webp'],
@@ -192,6 +194,9 @@ export function detectProductAssetMimeType(content: Uint8Array): string | null {
   }
   const dwgHeader = new TextDecoder('ascii').decode(content.subarray(0, 6));
   if (/^AC10\d{2}$/.test(dwgHeader)) return 'image/vnd.dwg';
+  if (startsWith(content, [0x50, 0x4b, 0x03, 0x04]) && isDocxFile(content)) {
+    return DOCX_MIME_TYPE;
+  }
   return null;
 }
 

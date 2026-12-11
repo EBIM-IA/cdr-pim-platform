@@ -15,6 +15,7 @@ import type {
   ProductExperienceDto,
   ProductSalesVariantDto,
 } from '@cdr/contracts';
+import { DOCX_MIME_TYPE } from '@cdr/contracts';
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -91,7 +92,7 @@ const DETAIL_ASSET_TYPES: ReadonlyArray<{
   label: string;
   accept: string;
 }> = [
-  { value: 'FT', label: 'Ficha técnica', accept: '.pdf,application/pdf' },
+  { value: 'FT', label: 'Ficha técnica', accept: `.pdf,.docx,application/pdf,${DOCX_MIME_TYPE}` },
   { value: 'MSDS', label: 'Ficha de seguridad', accept: '.pdf,application/pdf' },
   {
     value: 'CERT',

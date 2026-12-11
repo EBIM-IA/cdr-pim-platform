@@ -118,6 +118,9 @@ describe('ReportsWorkspace', () => {
     ).toHaveLength(4);
     expect(screen.getByRole('heading', { name: 'Términos frecuentes' })).toBeVisible();
     expect(screen.getByRole('heading', { name: 'Consultas sin resultado' })).toBeVisible();
+    expect(
+      screen.getByText(/La tienda gestiona las acciones posteriores a la búsqueda/),
+    ).toBeVisible();
     expect(screen.getAllByRole('columnheader', { name: 'Última consulta' })).toHaveLength(2);
     expect(screen.getByRole('link', { name: 'Abrir búsqueda' })).toHaveAttribute(
       'href',

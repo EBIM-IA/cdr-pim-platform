@@ -1410,7 +1410,7 @@ export class PostgresWorkspaceReadModel implements WorkspaceReadModelPort {
             'Consulta y búsqueda textual de los SKU publicados autorizados para Narviz en QAS.',
           dependency: ecommerceAccessConfigured
             ? 'Validar el acceso y el contrato con Narviz. Acordar el alcance de producción.'
-            : 'Configurar la credencial y los SKU autorizados para la prueba con Narviz.',
+            : 'Tras la primera carga de Sismetic, CDR selecciona los SKU publicados de prueba y coordina el acceso con Narviz.',
         },
       },
       {

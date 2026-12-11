@@ -16,6 +16,7 @@ import {
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiConsumes, ApiOperation, ApiTags } from '@nestjs/swagger';
 import {
+  DOCX_MIME_TYPE,
   PRODUCT_ASSET_MAX_BYTES,
   PRODUCT_ASSET_ZIP_MAX_BYTES,
   type DeleteProductAssetResultDto,
@@ -192,7 +193,10 @@ export class ProductAssetsController {
     response.setHeader('Content-Length', String(content.byteLength));
     response.setHeader(
       'Content-Disposition',
-      contentDisposition(snapshot.filename, inline === 'true' ? 'inline' : 'attachment'),
+      contentDisposition(
+        snapshot.filename,
+        inline === 'true' && snapshot.mimeType !== DOCX_MIME_TYPE ? 'inline' : 'attachment',
+      ),
     );
     response.setHeader('Cache-Control', 'private, no-store');
     response.setHeader('X-Content-Type-Options', 'nosniff');

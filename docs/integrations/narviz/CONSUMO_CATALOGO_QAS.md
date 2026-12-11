@@ -2,6 +2,8 @@
 
 La especificación PIM–eCommerce v0.2 del 20 de noviembre de 2026 documenta las rutas de producto, búsqueda, datos comerciales y archivos. En la reunión del 2 de diciembre CDR confirmó que el eCommerce consultará productos y usará el buscador del PIM. CDR descartó la integración de pedidos en esa reunión.
 
+CDR propuso probar la consulta desde la tienda después de la primera carga de artículos de Sismetic. Cuando los artículos estén incorporados al catálogo, CDR podrá elegir qué SKU publicados autoriza para la prueba con Narviz.
+
 ## Configuración del ambiente
 
 - Configurar `ECOMMERCE_QAS_EMAIL` con una cuenta técnica separada de los usuarios del PIM.
@@ -21,6 +23,8 @@ Los tres valores se configuran juntos y solo en QAS. Sin ellos, el acceso técni
 | `GET /api/v1/search/semantic` | Permite validar el mismo esquema `query`, `model`, `dimensions` y `hits`. En el perfil técnico de QAS ejecuta coincidencias textuales sobre SKU, nombre y marca. Devuelve `model: "catalog-text"`, `dimensions: 0` y `score: 1` por coincidencia. |
 
 El producto base conserva el esquema compartido, con `description: null` y el identificador SKU. Los resultados de búsqueda conservan `productId`, `sku`, `name` y `score`. El perfil de QAS comprueba transporte y estructura sin consultar el índice vectorial interno.
+
+El PIM devuelve los resultados de la búsqueda. El eCommerce controla cómo se muestran y las acciones que siguen en la tienda, como abrir una ficha o solicitar una cotización.
 
 Validar con un SKU autorizado y otro fuera de alcance, una consulta sin resultados y un token vencido. Verificar que la cuenta solo pueda usar los `GET` de la tabla. Para la migración inicial de fotos desde PrestaShop se usa el puente de Narviz, que tiene su propia [guía de validación](./IMAGENES_ECOMMERCE.md).
 

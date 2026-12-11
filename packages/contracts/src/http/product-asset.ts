@@ -26,6 +26,20 @@ export const PRODUCT_ASSET_MAX_BYTES = 20 * 1024 * 1024;
 export const ECOMMERCE_PHOTO_MAX_BYTES = 30_000_000;
 export const PRODUCT_ASSET_ZIP_MAX_BYTES = 100 * 1024 * 1024;
 export const PRODUCT_ASSET_ZIP_MAX_FILES = 250;
+export const DOCX_MIME_TYPE =
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+
+const DOCUMENT_EXTRACTION_MIME_TYPES = new Set([
+  'application/pdf',
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+  DOCX_MIME_TYPE,
+]);
+
+export function supportsDocumentExtraction(mimeType: string): boolean {
+  return DOCUMENT_EXTRACTION_MIME_TYPES.has(mimeType);
+}
 
 export const productAssetTypeSchema = z.enum(['FT', 'MSDS', 'CERT', 'PLANO', 'FOTO']);
 export type ProductAssetType = z.infer<typeof productAssetTypeSchema>;

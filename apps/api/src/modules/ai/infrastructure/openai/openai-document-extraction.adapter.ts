@@ -3,6 +3,7 @@ import {
   AI_EXTRACTION_MAX_CANDIDATES,
   AI_EXTRACTION_MAX_KEY_CHARS,
   AI_EXTRACTION_MAX_VALUE_CHARS,
+  DOCX_MIME_TYPE,
 } from '@cdr/contracts';
 import { ValidationError } from '@cdr/shared';
 
@@ -27,9 +28,7 @@ const SYSTEM_PROMPT = [
 /**
  * Document understanding via the Responses API.
  *
- * Documents and spreadsheets use `input_file`; raster images use `input_image`. This matters:
- * Chat Completions only accepts PDF file parts, while the product workspace also accepts Office
- * and spreadsheet inputs. Responses gives every supported file type one consistent boundary.
+ * Word input is preprocessed locally. PDFs use `input_file` and raster images use `input_image`.
  */
 export class OpenAiDocumentExtractionAdapter implements DocumentExtractionProviderPort {
   constructor(
@@ -41,13 +40,10 @@ export class OpenAiDocumentExtractionAdapter implements DocumentExtractionProvid
     if (request.expectedAttributes.length === 0) {
       throw new ValidationError('Document extraction requires server-authorized attribute keys');
     }
-    const dataUrl = `data:${request.mimeType};base64,${Buffer.from(request.content).toString('base64')}`;
+    const source = documentSource(request);
     const wanted = `Attributes of interest: ${request.expectedAttributes.join(', ')}.`;
 
     try {
-      const source = request.mimeType.startsWith('image/')
-        ? ({ type: 'input_image', image_url: dataUrl, detail: 'high' } as const)
-        : ({ type: 'input_file', filename: request.fileName, file_data: dataUrl } as const);
       const response = await this.client.responses.create({
         model: this.model,
         instructions: SYSTEM_PROMPT,
@@ -109,6 +105,22 @@ export class OpenAiDocumentExtractionAdapter implements DocumentExtractionProvid
       throw toDomainError(error, 'documents.extract');
     }
   }
+}
+
+function documentSource(request: DocumentExtractionRequest) {
+  if (typeof request.content === 'string') {
+    return {
+      type: 'input_text',
+      text: `Locally extracted source text:\n${request.content}`,
+    } as const;
+  }
+  if (request.mimeType === DOCX_MIME_TYPE) {
+    throw new ValidationError('Word documents must be extracted locally before AI processing');
+  }
+  const dataUrl = `data:${request.mimeType};base64,${Buffer.from(request.content).toString('base64')}`;
+  return request.mimeType.startsWith('image/')
+    ? ({ type: 'input_image', image_url: dataUrl, detail: 'high' } as const)
+    : ({ type: 'input_file', filename: request.fileName, file_data: dataUrl } as const);
 }
 
 /**

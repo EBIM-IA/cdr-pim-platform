@@ -1,4 +1,4 @@
-import { uuidSchema } from '@cdr/contracts';
+import { DOCX_MIME_TYPE, uuidSchema } from '@cdr/contracts';
 import { type NextRequest, NextResponse } from 'next/server';
 
 import { securePrivateResponse } from '@/lib/http-security';
@@ -8,6 +8,7 @@ export const dynamic = 'force-dynamic';
 
 const ASSET_CONTENT_TYPES = [
   'application/pdf',
+  DOCX_MIME_TYPE,
   'image/jpeg',
   'image/png',
   'image/webp',
