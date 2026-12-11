@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  DOCX_MIME_TYPE,
   PRODUCT_ASSET_MAX_BYTES,
   type CatalogCategorySummaryDto,
   type ProductAssetBulkResultDto,
@@ -77,7 +78,12 @@ const ASSET_TYPES: ReadonlyArray<{
     formats: '.pdf .png .jpg .dwg',
     accept: '.pdf,.png,.jpg,.jpeg,.dwg,application/pdf,image/png,image/jpeg,image/vnd.dwg',
   },
-  { value: 'FT', label: 'Ficha técnica', formats: '.pdf', accept: '.pdf,application/pdf' },
+  {
+    value: 'FT',
+    label: 'Ficha técnica',
+    formats: '.pdf .docx',
+    accept: `.pdf,.docx,application/pdf,${DOCX_MIME_TYPE}`,
+  },
   { value: 'MSDS', label: 'Ficha de seguridad', formats: '.pdf', accept: '.pdf,application/pdf' },
   {
     value: 'CERT',
@@ -749,9 +755,10 @@ export function DocumentsWorkspace({
             </table>
           </div>
           <p className={styles.footnote}>
-            Formatos: fotografía .jpg .jpeg .png .webp · plano .pdf .png .jpg .dwg · fichas .pdf ·
-            certificado .pdf .jpg .png · máx. 20 MB. Los archivos se guardan en el servidor. Filtro
-            AX: «&quot;&quot;» muestra los SKU sin ese archivo.
+            Formatos: fotografía .jpg .jpeg .png .webp · plano .pdf .png .jpg .dwg · ficha técnica
+            .pdf .docx · ficha de seguridad .pdf · certificado .pdf .jpg .png · máx. 20 MB. Los
+            archivos se guardan en el servidor. Filtro AX: «&quot;&quot;» muestra los SKU sin ese
+            archivo.
           </p>
           <p className={styles.footnote}>{PHOTO_GUIDANCE}</p>
         </Card>

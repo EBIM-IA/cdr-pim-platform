@@ -44,9 +44,8 @@ empty results. Silence would be worse: an adapter that quietly returns nothing l
 
 ## Local AX PUSH contract simulator (`draft-0`)
 
-The latest prototype describes Sismetic/Dynamics AX as an inbound PUSH, but CDR has not yet
-approved the real transport, fields or machine identity. The API therefore exposes a
-deliberately provisional simulator, not an AX adapter:
+The API provides a provisional AX PUSH simulator for local contract experiments. Hosted
+environments use the confirmed inbound receiver described below.
 
 | Method | Path                                             | Purpose                        |
 | ------ | ------------------------------------------------ | ------------------------------ |
@@ -92,10 +91,10 @@ uses a one-way push receiver:
 | `POST` | `/api/v1/productos/sincronizar`               | Validate and persist one AX batch |
 | `GET`  | `/api/v1/productos/sincronizaciones/{idLote}` | Read its durable reception state  |
 
-The inbox stores the validated records without updating the master catalog. Reusing the
-same `idLote` with the same canonical payload is idempotent; different content returns
-`409`. This transport guarantee is independent from the still-pending rules that decide
-whether an AX value may overwrite a manually enriched PIM value.
+Each hosted request accepts up to 1,000 products and 5 MiB of JSON. The inbox stores the
+validated records without updating the master catalog. Reusing the same `idLote` with the
+same canonical payload is idempotent. Different content returns `409`. The rules that decide
+whether an AX value may overwrite a manually enriched PIM value remain open.
 
 The existing pull-oriented `ErpProductSourcePort` remains as legacy scaffolding until a new
 ADR supersedes ADR-008; it is not the implementation path for this confirmed integration.
@@ -111,7 +110,7 @@ None of this is invented. Each item blocks a specific piece of work.
    brand and manufacturer part number.
 3. **Stale rule** — how `fechaModificacion` prevents an older push from overwriting a newer
    value, including records where that field is absent.
-4. **Volume and cadence** — maximum batch size, changes per day and retry window.
+4. **Volume and cadence** — changes per day, send frequency and retry window.
 5. **Network** — final VPN/internal ALB route for production.
 
 ### PrestaShop publication

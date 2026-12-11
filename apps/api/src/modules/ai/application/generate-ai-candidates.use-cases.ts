@@ -5,7 +5,9 @@ import {
   AI_EXTRACTION_MAX_CANDIDATES,
   AI_EXTRACTION_MAX_KEY_CHARS,
   AI_EXTRACTION_MAX_VALUE_CHARS,
+  DOCX_MIME_TYPE,
   type AiCommercialChannel,
+  supportsDocumentExtraction,
 } from '@cdr/contracts';
 import {
   type Clock,
@@ -17,6 +19,7 @@ import {
   newUuid,
 } from '@cdr/shared';
 
+import { extractDocxText } from '../../../shared/documents/docx-reader';
 import { CLOCK } from '../../../shared/tokens';
 import { AuditAction, createAuditEntry } from '../../audit/domain/entities/audit-entry';
 import { AUDIT_PORT, type AuditPort } from '../../audit/domain/ports/audit.port';
@@ -49,13 +52,6 @@ import {
   TEXT_GENERATION_PROVIDER,
   type TextGenerationProviderPort,
 } from '../domain/ports/text-generation-provider.port';
-
-const EXTRACTABLE_MIME_TYPES = new Set([
-  'application/pdf',
-  'image/jpeg',
-  'image/png',
-  'image/webp',
-]);
 
 const MAX_COMMERCIAL_ATTRIBUTES = 50;
 const MAX_COMMERCIAL_ATTRIBUTE_VALUE_CHARS = 500;
@@ -257,7 +253,7 @@ export class ExtractAssetCandidatesUseCase {
     const asset = await this.assets.findById(assetId);
     if (!asset) throw new NotFoundError('ProductAsset', rawAssetId);
     const snapshot = asset.toSnapshot();
-    if (!EXTRACTABLE_MIME_TYPES.has(snapshot.mimeType)) {
+    if (!supportsDocumentExtraction(snapshot.mimeType)) {
       throw new ValidationError('Asset format is not supported for AI extraction', {
         assetId,
         mimeType: snapshot.mimeType,
@@ -288,7 +284,7 @@ export class ExtractAssetCandidatesUseCase {
     const result = await this.extraction.extract({
       fileName: snapshot.filename,
       mimeType: snapshot.mimeType,
-      content,
+      content: snapshot.mimeType === DOCX_MIME_TYPE ? extractDocxText(content) : content,
       expectedAttributes,
     });
     const candidates = sanitizeCandidates(result.attributes, expectedAttributes);

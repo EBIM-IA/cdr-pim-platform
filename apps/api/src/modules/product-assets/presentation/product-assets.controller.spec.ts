@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { DOCX_MIME_TYPE } from '@cdr/contracts';
 import { assertUuid } from '@cdr/shared';
 import type { Response } from 'express';
 import { ProductAsset } from '../domain/entities/product-asset';
@@ -23,11 +24,11 @@ const asset = ProductAsset.create({
   uploadedAt: new Date(),
 });
 
-function setup() {
-  const list = { execute: vi.fn().mockResolvedValue([asset]) };
-  const batch = { execute: vi.fn().mockResolvedValue([{ productId, assets: [asset] }]) };
+function setup(fileAsset = asset) {
+  const list = { execute: vi.fn().mockResolvedValue([fileAsset]) };
+  const batch = { execute: vi.fn().mockResolvedValue([{ productId, assets: [fileAsset] }]) };
   const download = {
-    execute: vi.fn().mockResolvedValue({ asset, content: new Uint8Array([1, 2, 3, 4]) }),
+    execute: vi.fn().mockResolvedValue({ asset: fileAsset, content: new Uint8Array([1, 2, 3, 4]) }),
   };
   const visibility = {
     get: vi.fn().mockResolvedValue({ productId, visible: false, version: 1 }),
@@ -80,4 +81,26 @@ describe('Individual technical sheet files', () => {
       expect(visibility.get).not.toHaveBeenCalled();
     },
   );
+  it('serves an authenticated Word technical sheet as a private attachment', async () => {
+    const { controller } = setup(
+      ProductAsset.rehydrate({
+        ...asset.toSnapshot(),
+        filename: 'ficha.docx',
+        mimeType: DOCX_MIME_TYPE,
+      }),
+    );
+    const response = { setHeader: vi.fn() } as unknown as Response;
+    await controller.download(
+      assetId,
+      'true',
+      { id: 'reader', email: 'reader@example.test', roles: ['COMPRAS'] },
+      response,
+    );
+    expect(response.setHeader).toHaveBeenCalledWith('Content-Type', DOCX_MIME_TYPE);
+    expect(response.setHeader).toHaveBeenCalledWith('Cache-Control', 'private, no-store');
+    expect(response.setHeader).toHaveBeenCalledWith(
+      'Content-Disposition',
+      expect.stringMatching(/^attachment;.*ficha\.docx/),
+    );
+  });
 });

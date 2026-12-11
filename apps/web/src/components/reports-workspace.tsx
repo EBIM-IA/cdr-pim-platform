@@ -786,9 +786,9 @@ export function ReportsWorkspace({
             ))}
           </section>
           <p className="text-xs text-muted-foreground">
-            Consultas de variantes y búsquedas semánticas ejecutadas desde la activación de
-            telemetría. Cada ejecución del buscador cuenta una consulta. No se reconstruye historial
-            anterior.
+            El reporte incluye consultas de variantes y búsquedas semánticas registradas por el PIM
+            desde que se activó la telemetría. La tienda gestiona las acciones posteriores a la
+            búsqueda.
           </p>
           <div className="grid items-start gap-4 lg:grid-cols-2">
             {[false, true].map((emptyOnly) => (

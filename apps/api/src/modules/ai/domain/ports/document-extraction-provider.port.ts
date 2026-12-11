@@ -1,14 +1,14 @@
 /**
  * Outbound port for pulling structured product data out of a supplier document
- * (PDF datasheet, scanned catalogue page, spreadsheet fragment).
+ * (PDF datasheet, scanned catalogue page or a Word technical sheet).
  *
- * The port takes bytes and returns candidate facts — it never writes to the catalog.
+ * The port takes document bytes or locally extracted text and returns candidate facts.
  * Whether a candidate is accepted is a domain decision, made by a use case.
  */
 export interface DocumentExtractionRequest {
   readonly fileName: string;
   readonly mimeType: string;
-  readonly content: Uint8Array;
+  readonly content: Uint8Array | string;
   /** Non-empty server-authorized attribute keys; the adapter may return fewer. */
   readonly expectedAttributes: readonly string[];
 }

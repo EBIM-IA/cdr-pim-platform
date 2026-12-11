@@ -346,6 +346,7 @@ describe('PostgresWorkspaceReadModel', () => {
           values: expect.objectContaining({
             configured: false,
             state: 'Pendiente de habilitar en QAS',
+            dependency: expect.stringContaining('primera carga de Sismetic'),
           }),
         }),
         expect.objectContaining({

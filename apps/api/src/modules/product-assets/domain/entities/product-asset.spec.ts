@@ -1,5 +1,7 @@
+import { DOCX_MIME_TYPE } from '@cdr/contracts';
 import { describe, expect, it } from 'vitest';
 
+import { makeDocxFixture, makeStoredZipFixture } from '../../../../../test/fixtures/docx-fixture';
 import { buildProductAssetKey, validateAssetFile } from './product-asset';
 
 const productId = '45d49ee2-45df-4c62-8cd4-e072e079cb4b' as never;
@@ -15,6 +17,23 @@ describe('product asset validation', () => {
     });
     expect(file.mimeType).toBe('application/pdf');
     expect(file.extension).toBe('pdf');
+  });
+
+  it('accepts a real Word file for a technical sheet and rejects a ZIP renamed as Word', () => {
+    const input = {
+      filename: '6205-2RS1__FT.docx',
+      declaredMimeType: DOCX_MIME_TYPE,
+      content: makeDocxFixture(),
+      type: 'FT' as const,
+    };
+    expect(validateAssetFile(input)).toMatchObject({ mimeType: DOCX_MIME_TYPE, extension: 'docx' });
+    expect(() => validateAssetFile({ ...input, type: 'MSDS' })).toThrow(/not allowed/);
+    expect(() =>
+      validateAssetFile({
+        ...input,
+        content: makeStoredZipFixture({ 'ficha.txt': 'Archivo de prueba' }),
+      }),
+    ).toThrow(/signature/);
   });
 
   it('rejects extension spoofing and unsafe names', () => {

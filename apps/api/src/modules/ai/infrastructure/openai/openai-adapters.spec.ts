@@ -1,5 +1,6 @@
 import type OpenAI from 'openai';
 import { describe, expect, it, vi } from 'vitest';
+import { DOCX_MIME_TYPE } from '@cdr/contracts';
 
 import { OpenAiDocumentExtractionAdapter } from './openai-document-extraction.adapter';
 import { OpenAiEmbeddingAdapter } from './openai-embedding.adapter';
@@ -112,6 +113,36 @@ describe('OpenAI Responses adapters', () => {
     expect(call.store).toBe(false);
     expect(result.attributes).toEqual([{ key: 'diametro', value: '25 mm', confidence: 0.93 }]);
     expect(result).toMatchObject({ inputTokens: 42, outputTokens: 13 });
+  });
+
+  it('sends locally extracted Word evidence as text', async () => {
+    const { client, create } = clientWithResponse({
+      output_text: '{"attributes":[]}',
+      model: 'gpt-6-luna',
+    });
+    await new OpenAiDocumentExtractionAdapter(client, 'gpt-6-luna').extract({
+      fileName: 'ficha.docx',
+      mimeType: DOCX_MIME_TYPE,
+      content: 'Marca: DEMO\nColor\tNaranja',
+      expectedAttributes: ['color'],
+    });
+    expect(create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        input: [
+          {
+            role: 'user',
+            content: [
+              { type: 'input_text', text: expect.stringContaining('Marca: DEMO\nColor\tNaranja') },
+              {
+                type: 'input_text',
+                text: expect.stringContaining('Attributes of interest: color'),
+              },
+            ],
+          },
+        ],
+        store: false,
+      }),
+    );
   });
 
   it('refuses an unbounded document extraction request before calling the provider', async () => {

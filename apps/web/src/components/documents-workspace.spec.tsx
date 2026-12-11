@@ -3,6 +3,7 @@ import type {
   ProductAssetBulkResultDto,
   ProductAssetDto,
 } from '@cdr/contracts';
+import { DOCX_MIME_TYPE } from '@cdr/contracts';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -243,22 +244,28 @@ describe('DocumentsWorkspace', () => {
     expect(pending.querySelector('input[type="file"]')).toBeNull();
   });
 
-  it('uploads from the matching persisted FT slot and refreshes the whole catalog', async () => {
-    render(<DocumentsWorkspace canWrite />);
-    await screen.findByText(asset.filename);
-    const file = new File(['%PDF-1.7'], 'ficha.pdf', { type: 'application/pdf' });
-    fireEvent.change(screen.getByLabelText(`Cargar Ficha técnica de ${product.sku}`), {
-      target: { files: [file] },
-    });
-    await waitFor(() =>
-      expect(mocks.uploadProductAsset).toHaveBeenCalledWith({
-        productId: product.id,
-        type: 'FT',
-        file,
-      }),
-    );
-    await waitFor(() => expect(mocks.fetchDocumentsCatalog).toHaveBeenCalledTimes(2));
-  });
+  it.each([
+    ['ficha.pdf', 'application/pdf'],
+    ['ficha.docx', DOCX_MIME_TYPE],
+  ])(
+    'uploads %s from the matching FT slot and refreshes the whole catalog',
+    async (filename, mimeType) => {
+      render(<DocumentsWorkspace canWrite />);
+      await screen.findByText(asset.filename);
+      const file = new File(['ficha de prueba'], filename, { type: mimeType });
+      const picker = screen.getByLabelText(`Cargar Ficha técnica de ${product.sku}`);
+      expect(picker).toHaveAttribute('accept', expect.stringContaining(mimeType));
+      fireEvent.change(picker, { target: { files: [file] } });
+      await waitFor(() =>
+        expect(mocks.uploadProductAsset).toHaveBeenCalledWith({
+          productId: product.id,
+          type: 'FT',
+          file,
+        }),
+      );
+      await waitFor(() => expect(mocks.fetchDocumentsCatalog).toHaveBeenCalledTimes(2));
+    },
+  );
 
   it('keeps the first photograph when adding a second JPG or PNG for the same SKU', async () => {
     const firstPhoto: ProductAssetDto = {

@@ -12,6 +12,7 @@ import type {
   WorkspaceAction,
   WorkspaceDto,
 } from '@cdr/contracts';
+import { supportsDocumentExtraction } from '@cdr/contracts';
 import {
   AlertTriangle,
   Bot,
@@ -337,7 +338,7 @@ function ExtractionWorkspace({ workspace }: { workspace: WorkspaceDto }) {
       .then(([productAssets, productSheet]) => {
         if (controller.signal.aborted) return;
         const extractableAssets = productAssets.filter((asset) =>
-          EXTRACTABLE_ASSET_MIME_TYPES.has(asset.mimeType),
+          supportsDocumentExtraction(asset.mimeType),
         );
         setAssets(extractableAssets);
         setSheet(productSheet);
@@ -515,7 +516,7 @@ function ExtractionWorkspace({ workspace }: { workspace: WorkspaceDto }) {
           ) : product ? (
             <>
               <label className="mt-5 block text-xs font-semibold text-muted-foreground">
-                PDF o imagen persistida
+                Documento compatible (PDF, Word o imagen)
                 <select
                   className="mt-1 h-10 w-full rounded-lg border border-input bg-background px-3 text-sm text-cdr-ink"
                   value={selectedAssetId}
@@ -558,7 +559,7 @@ function ExtractionWorkspace({ workspace }: { workspace: WorkspaceDto }) {
                   </div>
                 ) : (
                   <p className="text-sm text-muted-foreground">
-                    Este producto no tiene PDF o imagen compatible con extracción.
+                    Este producto no tiene un PDF, Word o imagen compatible con extracción.
                   </p>
                 )}
               </div>
@@ -712,7 +713,7 @@ function ExtractionWorkspace({ workspace }: { workspace: WorkspaceDto }) {
               <FlowStep
                 number={1}
                 title="Seleccionar documento"
-                description="El activo debe ser un PDF o una imagen persistida y asociada al SKU."
+                description="Asocia al SKU un PDF, un archivo Word (.docx) o una imagen."
                 active
               />
               <FlowStep
@@ -1243,13 +1244,6 @@ function CommercialWorkspace({ workspace }: { workspace: WorkspaceDto }) {
     </div>
   );
 }
-
-const EXTRACTABLE_ASSET_MIME_TYPES = new Set([
-  'application/pdf',
-  'image/jpeg',
-  'image/png',
-  'image/webp',
-]);
 
 export function coerceExtractedValue(
   column: CatalogGridColumnDto,

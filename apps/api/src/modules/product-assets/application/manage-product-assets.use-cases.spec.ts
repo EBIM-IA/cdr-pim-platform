@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { FixedClock, assertUuid } from '@cdr/shared';
 
+import { makeDocxFixture, makeStoredZipFixture } from '../../../../test/fixtures/docx-fixture';
 import { Product } from '../../catalog/domain/entities/product';
 import type { ProductRepositoryPort } from '../../catalog/domain/ports/product-repository.port';
 import type { AuthenticatedActor } from '../../identity/domain/entities/role';
@@ -9,6 +10,7 @@ import type {
   AssetBinaryStoragePort,
   ProductAssetRepositoryPort,
 } from '../domain/ports/product-asset-repository.port';
+import { SafeZipReaderAdapter } from '../infrastructure/archive/safe-zip-reader.adapter';
 import {
   ListProductAssetBatchUseCase,
   ProcessProductAssetArchiveUseCase,
@@ -122,6 +124,34 @@ describe('UploadProductAssetUseCase', () => {
       }),
     ).rejects.toThrow(/\.zip file/);
     expect(archiveReader.read).not.toHaveBeenCalled();
+  });
+
+  it('previews a Word technical sheet from a document archive without persisting it', async () => {
+    const repository = repositoryFake();
+    const storage = storageFake([]);
+    const store = vi.spyOn(storage, 'put');
+    const products = productRepositoryFake();
+    const useCase = new ProcessProductAssetArchiveUseCase(
+      new SafeZipReaderAdapter(),
+      products,
+      repository,
+      new UploadProductAssetUseCase(products, repository, storage, new FixedClock(now)),
+    );
+    const filename = `${product.sku}__FT.docx`;
+
+    await expect(
+      useCase.execute({
+        archiveName: 'documentos.zip',
+        content: makeStoredZipFixture({ [filename]: makeDocxFixture() }),
+        mode: 'validate',
+        actor,
+      }),
+    ).resolves.toMatchObject({
+      valid: 1,
+      errors: 0,
+      items: [{ filename, sku: product.sku, type: 'FT', status: 'ready' }],
+    });
+    expect(store).not.toHaveBeenCalled();
   });
 
   it('bounds manifiesto.csv before parsing its rows', async () => {
