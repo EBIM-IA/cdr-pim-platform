@@ -323,7 +323,7 @@ describe('PostgresWorkspaceReadModel', () => {
           values: expect.objectContaining({
             configured: false,
             state: 'Recepción deshabilitada en este entorno',
-            dependency: expect.stringContaining('diccionario y el envío de categorías'),
+            dependency: expect.stringContaining('lote con los tres niveles de categoría'),
           }),
         }),
         expect.objectContaining({
