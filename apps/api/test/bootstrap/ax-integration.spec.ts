@@ -45,9 +45,11 @@ const TEST_ENV: NodeJS.ProcessEnv = {
   AX_INTEGRATION_MODE: 'inbound',
   AX_INTEGRATION_AUTH_MODE: 'static_bearer',
   AX_INTEGRATION_TOKEN: AX_TOKEN,
-  RATE_LIMIT_GLOBAL: '1000',
-  RATE_LIMIT_DEFAULT: '1000',
+  // Production defaults for the generic limits: the AX receiver must not be capped by them.
+  RATE_LIMIT_GLOBAL: '120',
+  RATE_LIMIT_DEFAULT: '60',
   RATE_LIMIT_INTEGRATION: '30',
+  RATE_LIMIT_AX: '80',
 };
 
 const PATH = '/api/v1/productos/sincronizar';
@@ -494,7 +496,9 @@ describe('AX -> PIM inbound HTTP pipeline', () => {
     expect(inbox.batches).toHaveLength(0);
   });
 
-  it('returns Retry-After after 30 requests from the same IP', async () => {
+  // Regression (QAS 2026-12-14): Sismetic sends a full sync as one burst from a single IP; the
+  // 31st batch got 429 because the receiver shared the 30/min integration and 60/min default caps.
+  it('accepts a burst above the generic limits and returns Retry-After past RATE_LIMIT_AX', async () => {
     const ip = nextIp();
     const repeat = () =>
       request(app.getHttpServer())
@@ -503,7 +507,7 @@ describe('AX -> PIM inbound HTTP pipeline', () => {
         .set('authorization', `Bearer ${AX_TOKEN}`)
         .send(batch);
 
-    for (let attempt = 0; attempt < 30; attempt += 1) await repeat().expect(202);
+    for (let attempt = 0; attempt < 80; attempt += 1) await repeat().expect(202);
     const response = await repeat().expect(429);
     expect(response.headers['retry-after']).toMatch(/^\d+$/);
     expect(response.body.error.code).toBe('TOO_MANY_REQUESTS');

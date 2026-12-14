@@ -135,12 +135,12 @@ Para activar el envío, configura la cola SQS y las variables `PIM_EMAIL_API_URL
 | 404  | `NOT_FOUND`              | Lote inexistente o receptor deshabilitado                                      |
 | 409  | `CONFLICT`               | Mismo `idLote` con contenido diferente                                         |
 | 413  | `PAYLOAD_TOO_LARGE`      | El cuerpo del POST supera 5 MiB (5.242.880 bytes)                              |
-| 429  | `TOO_MANY_REQUESTS`      | Se exceden 30 solicitudes por minuto por IP. Incluye `Retry-After`             |
+| 429  | `TOO_MANY_REQUESTS`      | Se exceden 300 solicitudes por minuto por IP. Incluye `Retry-After`            |
 | 503  | `DEPENDENCY_UNAVAILABLE` | El PIM no pudo confirmar la recepción por una dependencia no disponible        |
 
 Los errores incluyen `error.correlationId`, además del encabezado `X-Correlation-Id`. En los errores de validación, `error.details.issues` identifica las rutas con problemas. Para un artículo duplicado en la segunda fila, la ruta es `productos.1.codigoArticulo`. El `413` indica el máximo en `error.details.limitBytes`.
 
-Ante un `503`, reintente con el mismo contenido. Si el lote llevaba `idLote`, conserve ese valor. Ante un `429`, espere lo indicado en `Retry-After` antes de reenviar el lote.
+Ante un `503`, reintente con el mismo contenido. Si el lote llevaba `idLote`, conserve ese valor. Ante un `429`, espere lo indicado en `Retry-After` antes de reenviar el lote. Reenvíe solo el lote rechazado y los siguientes; no reinicie la sincronización desde el primer lote.
 
 ## Persistencia y seguridad
 

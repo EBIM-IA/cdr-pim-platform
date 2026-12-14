@@ -327,7 +327,7 @@
             }
           },
           "429": {
-            "description": "Límite operativo temporal de QAS superado (30 solicitudes/min por IP). Respetar Retry-After.",
+            "description": "Límite operativo temporal de QAS superado (300 solicitudes/min por IP). Respetar Retry-After.",
             "headers": {
               "X-Correlation-Id": {
                 "$ref": "#/components/headers/CorrelationId"
