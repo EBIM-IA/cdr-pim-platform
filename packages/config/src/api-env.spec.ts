@@ -336,6 +336,7 @@ describe('AX inbound integration', () => {
     expect(env.AX_INTEGRATION_AUTH_MODE).toBe('disabled');
     expect(env.AX_INTEGRATION_TOKEN).toBeUndefined();
     expect(env.RATE_LIMIT_INTEGRATION).toBe(30);
+    expect(env.RATE_LIMIT_AX).toBe(300);
   });
 
   it('runs the receiver in qas with the static bearer token', () => {

@@ -100,6 +100,10 @@ const apiOnlySchema = z.object({
   RATE_LIMIT_AI: z.coerce.number().int().min(1).max(10_000).default(10),
   RATE_LIMIT_INDEX: z.coerce.number().int().min(1).max(10_000).default(5),
   RATE_LIMIT_INTEGRATION: z.coerce.number().int().min(1).max(10_000).default(30),
+  // Sismetic sends a full AX sync as a burst of consecutive batches from one IP (31+ in ~5 s
+  // on 2026-12-14). The AX receiver therefore has its own per-IP budget and is not counted
+  // against the generic per-route/global limits meant for human traffic.
+  RATE_LIMIT_AX: z.coerce.number().int().min(1).max(10_000).default(300),
 
   /**
    * Local-only simulator for the still-unapproved Sismetic / Dynamics AX PUSH contract.

@@ -74,7 +74,7 @@ export class AxSyncController {
 
   @Post(AX_SYNC_ROUTE.action)
   @HttpCode(202)
-  @RateLimit('integration')
+  @RateLimit('ax')
   @Header('Cache-Control', 'no-store')
   @Header(AX_INBOUND_HEADER, 'true')
   @ApiOperation({
@@ -90,7 +90,7 @@ export class AxSyncController {
   }
 
   @Get(`${AX_SYNC_STATUS_ROUTE}/:idLote`)
-  @RateLimit('integration')
+  @RateLimit('ax')
   @Header('Cache-Control', 'no-store')
   @Header(AX_INBOUND_HEADER, 'true')
   @ApiOperation({ summary: 'Read the durable reception status of an AX batch' })

@@ -240,9 +240,11 @@ Cada merge aprobado a `main` publica imágenes inmutables y promueve automática
 SHA a QAS, migraciones incluidas. PRD conserva la promoción manual con revisión. El receptor AX
 de QAS está habilitado con autenticación M2M temporal y fue validado el 22 de octubre de 2026.
 Infraestructura inyecta `AX_INTEGRATION_MODE=inbound`,
-`AX_INTEGRATION_AUTH_MODE=static_bearer`, `RATE_LIMIT_INTEGRATION` y el secreto
-`AX_INTEGRATION_TOKEN`; el valor del token nunca se guarda aquí. Para repetir la matriz de
-conectividad, recepción, consulta, idempotencia y seguridad sin persistir la credencial:
+`AX_INTEGRATION_AUTH_MODE=static_bearer` y el secreto `AX_INTEGRATION_TOKEN`; el valor del
+token nunca se guarda aquí. El receptor tiene su propio límite por IP, `RATE_LIMIT_AX`
+(300 solicitudes por minuto por defecto), separado de los límites generales de la API. Para
+repetir la matriz de conectividad, recepción, consulta, idempotencia y seguridad sin persistir
+la credencial:
 
 ```bash
 pnpm test:ax:qas

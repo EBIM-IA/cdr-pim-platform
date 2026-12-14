@@ -149,11 +149,11 @@ describe('AX integration route security', () => {
     expect(routes.filter((route) => !isPublic(route)).length).toBeGreaterThan(5);
   });
 
-  it('keeps the contractual Spanish route and the integration rate-limit profile', () => {
+  it('keeps the contractual Spanish route and the AX rate-limit profile', () => {
     const route = axRoutes.find((candidate) => candidate.handlerName === 'sincronizar')!;
     expect(Reflect.getMetadata(PATH_METADATA, route.controller)).toBe('productos');
     expect(Reflect.getMetadata(PATH_METADATA, route.handler)).toBe('sincronizar');
-    expect(Reflect.getMetadata(RATE_LIMIT_PROFILE, route.handler)).toBe('integration');
+    expect(Reflect.getMetadata(RATE_LIMIT_PROFILE, route.handler)).toBe('ax');
   });
 
   it('exposes the status lookup behind the same machine guard', () => {

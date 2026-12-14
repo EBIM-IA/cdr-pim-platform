@@ -70,12 +70,15 @@ import { API_ENV } from './shared/tokens';
             limit: env.RATE_LIMIT_GLOBAL,
             getTracker: actorOrIpTracker,
             generateKey: globalRateLimitKey,
+            // The AX receiver has its own, larger budget (see the 'ax' throttler below).
+            skipIf: (context) => hasRateLimitProfile(context, 'ax'),
           },
           {
             name: 'default',
             ttl: env.RATE_LIMIT_WINDOW_MS,
             limit: env.RATE_LIMIT_DEFAULT,
             getTracker: actorOrIpTracker,
+            skipIf: (context) => hasRateLimitProfile(context, 'ax'),
           },
           {
             name: 'login-account',
@@ -112,6 +115,13 @@ import { API_ENV } from './shared/tokens';
             limit: env.RATE_LIMIT_INTEGRATION,
             getTracker: actorOrIpTracker,
             skipIf: (context) => !hasRateLimitProfile(context, 'integration'),
+          },
+          {
+            name: 'ax',
+            ttl: env.RATE_LIMIT_WINDOW_MS,
+            limit: env.RATE_LIMIT_AX,
+            getTracker: actorOrIpTracker,
+            skipIf: (context) => !hasRateLimitProfile(context, 'ax'),
           },
         ],
       }),

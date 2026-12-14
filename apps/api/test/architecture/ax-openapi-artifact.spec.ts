@@ -208,7 +208,7 @@ function buildAxOpenApiDocument(
               }),
             }),
             '429': errorResponse(
-              'Límite operativo temporal de QAS superado (30 solicitudes/min por IP). Respetar Retry-After.',
+              'Límite operativo temporal de QAS superado (300 solicitudes/min por IP). Respetar Retry-After.',
               {
                 limite: error('TOO_MANY_REQUESTS', 'ThrottlerException: Too Many Requests'),
               },
