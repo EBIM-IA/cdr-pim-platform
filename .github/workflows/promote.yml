@@ -250,6 +250,53 @@ jobs:
             plan-td-api.json protected-api.json
           mv protected-api.json plan-td-api.json
 
+      - name: Apply QAS AI provider settings
+        if: ${{ needs.validate-input.outputs.environment == 'qas' }}
+        env:
+          AI_GENERATION_PROVIDER: ${{ vars.AI_GENERATION_PROVIDER }}
+          AI_DOCUMENT_EXTRACTION_PROVIDER: ${{ vars.AI_DOCUMENT_EXTRACTION_PROVIDER }}
+        run: |
+          set -euo pipefail
+          umask 077
+
+          for provider in "$AI_GENERATION_PROVIDER" "$AI_DOCUMENT_EXTRACTION_PROVIDER"; do
+            case "$provider" in
+              ''|fake|openai) ;;
+              *) echo '::error::Invalid QAS AI provider setting.'; exit 1 ;;
+            esac
+          done
+          if [[ -z "$AI_GENERATION_PROVIDER" && -z "$AI_DOCUMENT_EXTRACTION_PROVIDER" ]]; then
+            exit 0
+          fi
+
+          # Keep the existing secret reference; never obtain its plaintext value.
+          jq --arg generation "$AI_GENERATION_PROVIDER" \
+             --arg extraction "$AI_DOCUMENT_EXTRACTION_PROVIDER" '
+            def configure($name; $value):
+              if $value == "" then .
+              elif any(.secrets[]?; .name == $name) then
+                error("AI provider setting is overridden by a secret")
+              else
+                .environment = ((.environment // [])
+                  | map(select(.name != $name))
+                  + [{"name": $name, "value": $value}])
+              end;
+            if .family != "cdr-pim-qas-api" then
+              error("Unexpected task definition for QAS API")
+            else
+              .containerDefinitions[0] |= (
+                if ($generation == "openai" or $extraction == "openai")
+                  and (([.secrets[]? | select(.name == "OPENAI_API_KEY" and (.valueFrom // "") != "")] | length) != 1
+                    or any(.environment[]?; .name == "OPENAI_API_KEY"))
+                then error("The QAS API requires an existing OpenAI secret reference")
+                else . end
+                | configure("AI_GENERATION_PROVIDER"; $generation)
+                | configure("AI_DOCUMENT_EXTRACTION_PROVIDER"; $extraction)
+              )
+            end
+          ' plan-td-api.json > configured-ai-api.json
+          mv configured-ai-api.json plan-td-api.json
+
       - name: Run database migrations
         if: ${{ inputs.run_migrations }}
         env:
