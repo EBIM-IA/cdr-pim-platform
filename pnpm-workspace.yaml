@@ -30,3 +30,6 @@ overrides:
   # GHSA-q7qp-rjg7-q26m (high). Nest 11 pins the prior multer release; Nest 12 is
   # a separate migration. Use the fixed compatible 2.x upload parser in Nest 11.
   multer@>=2.0.0 <2.5.0: 2.5.0
+  # GHSA-p4f5-76q4-ffq7 (critical, dev-only via unplugin-swc and Vitest).
+  # Their peer ranges still allow vulnerable Vite 7 releases; keep the current major.
+  vite@>=7.0.0 <7.3.8: 7.3.8
