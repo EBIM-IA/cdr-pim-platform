@@ -32,14 +32,14 @@ export const importFields: Record<Exclude<ImportTarget, 'category'>, readonly Im
     { key: 'referenceSource', label: 'Fuente', aliases: ['fuente'] },
     { key: 'note', label: 'Observación', aliases: ['observacion', 'observaciones', 'nota'] },
     { key: 'approvalStatus', label: 'Estado de aprobación' },
-    { key: 'active', label: 'Activo' },
+    { key: 'active', label: 'Activo', aliases: ['Estado'] },
   ],
   oem: [
     { key: 'unifiedCode', label: 'Código unificador', required: true },
-    { key: 'oemCode', label: 'Código OEM', required: true },
-    { key: 'brands', label: 'Marcas', required: true },
+    { key: 'oemCode', label: 'Código OEM', required: true, aliases: ['Códigp OEM'] },
+    { key: 'brands', label: 'Marcas', required: true, aliases: ['Marca'] },
     { key: 'approvalStatus', label: 'Estado de aprobación' },
-    { key: 'active', label: 'Activo' },
+    { key: 'active', label: 'Activo', aliases: ['Estado'] },
   ],
 };
 const normalized = (value: string) =>
@@ -169,7 +169,19 @@ export function mapImportRecords(
       `Mapea los campos obligatorios: ${missing.map((field) => field.label).join(', ')}.`,
     );
   if (!selected.length) throw new Error('Asigna al menos una columna antes de validar.');
+  const mapActive = fields.some(
+    (field) => field.key === 'active' && field.aliases?.includes('Estado'),
+  );
   return records.map((record) =>
-    Object.fromEntries(selected.map(([header, key]) => [key, record[header] ?? null])),
+    Object.fromEntries(
+      selected.map(([header, key]) => {
+        const value = record[header] ?? null;
+        if (mapActive && key === 'active' && typeof value === 'string') {
+          const status = value.trim().toUpperCase();
+          if (status === 'ACTIVO' || status === 'INACTIVO') return [key, status === 'ACTIVO'];
+        }
+        return [key, value];
+      }),
+    ),
   );
 }

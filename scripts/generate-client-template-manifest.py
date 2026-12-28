@@ -3,6 +3,7 @@
 
 Usage:
     python3 scripts/generate-client-template-manifest.py INPUT.xlsx [OUTPUT.json]
+    python3 scripts/generate-client-template-manifest.py --schema-only INPUT.xlsx OUTPUT.json
 
 The JSON is deterministic runtime input for local/test data. Spreadsheet parsing deliberately
 stays outside the API runtime. Source anomalies which can be handled without inventing data are
@@ -11,16 +12,17 @@ preserved as structured diagnostics instead of being silently repaired.
 
 from __future__ import annotations
 
+import argparse
 import hashlib
 import json
 import re
-import sys
 import unicodedata
 from collections import defaultdict
 from pathlib import Path
 from typing import Any
 
 from openpyxl import load_workbook
+from openpyxl.utils import get_column_letter
 
 
 SEARCH_SHEETS = ("CATEGORIAS-BUSQUEDA", "BUSQUEDA")
@@ -71,6 +73,7 @@ BASE_KEYS = {
     "codigo homologo": "codigo_homologo",
     "marca homologo": "marca_homologo",
     "codigo de fabrica": "codigo_fabrica",
+    "ean": "codigo_ean",
     "grupo": "grupo",
     "homologos": "homologos",
     "oem": "oem",
@@ -193,6 +196,9 @@ def explicit_unit(label: str) -> str | None:
     candidates = [
         (r"(?:\[|\(|\s)mm(?:\]|\)|\s|:|$)", "mm"),
         (r"(?:\[|\(|\s)kg(?:\]|\)|\s|:|$)", "kg"),
+        (r"(?:\[|\(|\s)lb(?:\]|\)|\s|:|$)", "lb"),
+        (r"(?:\[|\(|\s)in(?:\]|\)|\s|:|$)", "in"),
+        (r"(?:\[|\(|\s)m(?:\]|\)|\s|:|$)", "m"),
         (r"(?:\[|\(|\s)nm(?:\]|\)|\s|:|$)", "Nm"),
         (r"(?:\[|\(|\s)°c(?:\]|\)|\s|:|$)", "°C"),
     ]
@@ -212,16 +218,6 @@ def asset_type(label: str) -> str | None:
     if "ficha tecnica" in normalized:
         return "FT"
     return None
-
-
-def find_header_row(sheet: Any) -> int:
-    for row in range(1, min(sheet.max_row, 20) + 1):
-        if any(
-            attribute_key(sheet.cell(row, column).value) == "codigo_articulo"
-            for column in range(1, sheet.max_column + 1)
-        ):
-            return row
-    raise ValueError(f"{sheet.title}: no se encontró la fila de encabezados")
 
 
 def sheet_number(title: str) -> str | None:
@@ -277,13 +273,14 @@ def read_search_matrix(book: Any, diagnostics: Diagnostics) -> list[dict[str, An
         raise ValueError("No se encontró CATEGORIAS-BUSQUEDA ni BUSQUEDA")
     sheet = book[search_sheet_name]
     leaf_categories_by_path: dict[tuple[str, ...], dict[str, Any]] = {}
-    for row in range(2, sheet.max_row + 1):
+    for row, cells in enumerate(sheet.iter_rows(min_row=2, max_col=10, values_only=True), 2):
+        values = (None, *cells)  # Keep one-based indices for the two matrix layouts.
         if search_sheet_name == "CATEGORIAS-BUSQUEDA":
-            levels = [cell_text(sheet.cell(row, column).value) for column in range(1, 4)]
+            levels = [cell_text(values[column]) for column in range(1, 4)]
             application_column, priority_start, number_column, observation_column = 4, 5, 9, 10
         else:
             # Compatibility with the first PIM workbook, which had a single category level.
-            levels = [cell_text(sheet.cell(row, 2).value)]
+            levels = [cell_text(values[2])]
             application_column, priority_start, number_column, observation_column = 3, 4, 1, 0
         if not any(levels):
             continue
@@ -309,10 +306,10 @@ def read_search_matrix(book: Any, diagnostics: Diagnostics) -> list[dict[str, An
             )
             continue
         priorities = {
-            "tecdoc": sheet.cell(row, priority_start).value,
-            "fabricante": sheet.cell(row, priority_start + 1).value,
-            "archivo": sheet.cell(row, priority_start + 2).value,
-            "manual": sheet.cell(row, priority_start + 3).value,
+            "tecdoc": values[priority_start],
+            "fabricante": values[priority_start + 1],
+            "archivo": values[priority_start + 2],
+            "manual": values[priority_start + 3],
         }
         source_priority: dict[str, int] = {}
         invalid_priorities: list[str] = []
@@ -335,16 +332,16 @@ def read_search_matrix(book: Any, diagnostics: Diagnostics) -> list[dict[str, An
                 details=invalid_priorities,
             )
         observation = (
-            cell_text(sheet.cell(row, observation_column).value) if observation_column else ""
+            cell_text(values[observation_column]) if observation_column else ""
         )
-        number = normalize_template_number(sheet.cell(row, number_column).value)
+        number = normalize_template_number(values[number_column])
         record = {
             "excelRow": row,
             "sourceRows": [row],
             "categoryNumber": category_number(number) if number else None,
             "name": path[-1],
             "categoryPath": path,
-            "application": cell_text(sheet.cell(row, application_column).value) or None,
+            "application": cell_text(values[application_column]) or None,
             "sourcePriority": source_priority,
             "observation": observation or None,
         }
@@ -402,18 +399,15 @@ def read_search_matrix(book: Any, diagnostics: Diagnostics) -> list[dict[str, An
 
 def relation_rows(sheet: Any, diagnostics: Diagnostics) -> list[dict[str, object]]:
     header_row = 10
-    headers = [
-        attribute_key(sheet.cell(header_row, column).value)
-        for column in range(1, sheet.max_column + 1)
-    ]
+    rows = sheet.iter_rows(min_row=header_row, values_only=True)
+    headers = [attribute_key(value) for value in next(rows, ())]
     records: list[dict[str, object]] = []
     broken_locations: list[str] = []
-    for row in range(header_row + 1, sheet.max_row + 1):
+    for row, cells in enumerate(rows, header_row + 1):
         record: dict[str, object] = {}
-        for column, key in enumerate(headers, 1):
-            value = sheet.cell(row, column).value
+        for column, (key, value) in enumerate(zip(headers, cells), 1):
             if is_broken_marker(value):
-                broken_locations.append(sheet.cell(row, column).coordinate)
+                broken_locations.append(f"{get_column_letter(column)}{row}")
                 continue
             if not key or not meaningful(value):
                 continue
@@ -432,10 +426,22 @@ def relation_rows(sheet: Any, diagnostics: Diagnostics) -> list[dict[str, object
     return records
 
 
-def build_manifest(source_path: Path) -> dict[str, Any]:
+def build_manifest(source_path: Path, *, schema_only: bool = False) -> dict[str, Any]:
     source_hash = hashlib.sha256(source_path.read_bytes()).hexdigest()
-    book = load_workbook(source_path, data_only=True, read_only=False)
+    book = load_workbook(source_path, data_only=True, read_only=True)
+    try:
+        return extract_manifest(book, source_path, source_hash, schema_only)
+    finally:
+        book.close()
+
+
+def extract_manifest(book: Any, source_path: Path, source_hash: str, schema_only: bool) -> dict[str, Any]:
     diagnostics = Diagnostics()
+    if schema_only:
+        diagnostics.add(
+            "SCHEMA_ONLY",
+            "Solo estructura. Se excluyeron los productos de ejemplo y las hojas de relaciones.",
+        )
     categories = read_search_matrix(book, diagnostics)
     categories_by_number = {
         category["categoryNumber"]: category
@@ -464,7 +470,38 @@ def build_manifest(source_path: Path) -> dict[str, Any]:
             raise ValueError(
                 f"{sheet.title}: no existe categoría para el número de plantilla {base_number}"
             )
-        header_row = find_header_row(sheet)
+        # Read the rules once. Random access on a streaming worksheet rescans the XML.
+        remaining = sheet.iter_rows(values_only=True)
+        rules: dict[int, tuple[Any, ...]] = {}
+        for header_row, cells in enumerate(remaining, 1):
+            if header_row > 20:
+                raise ValueError(f"{sheet.title}: no se encontró la fila de encabezados")
+            rules[header_row] = (None, *cells)
+            if any(attribute_key(value) == "codigo_articulo" for value in cells):
+                break
+        else:
+            raise ValueError(f"{sheet.title}: no se encontró la fila de encabezados")
+        columns = range(1, len(rules[header_row]))
+        placeholders = [c for c in columns if words(rules[header_row][c]) == "predeterminado"]
+        section_labels: dict[int, str] = {}
+        if len(placeholders) > 1:
+            # These are slots for different sections. Keep their individual permissions and values.
+            for col in placeholders:
+                heading = cell_text(rules[header_row - 1][col])
+                section = re.split(r"[(/]", re.sub(r"^\d+[.]?\s*", "", heading), maxsplit=1)[0].strip()
+                if not words(section) or words(section) in {words(v) for v in section_labels.values()}:
+                    raise ValueError(f"{sheet.title}: Predeterminado sin sección única")
+                section_labels[col] = section
+            diagnostics.add(
+                "PLACEHOLDERS_BY_SECTION",
+                "Se distinguieron los campos Predeterminado por el título de su sección.",
+                sheet=sheet.title,
+                details=[f"{get_column_letter(c)}{header_row}: {v}" for c, v in section_labels.items()],
+            )
+        source_rows = [] if schema_only else [
+            (row, (None, *cells)) for row, cells in enumerate(remaining, header_row + 1)
+            if any(value is not None for value in cells)
+        ]
         template_name = sheet_name(sheet.title)
         template_slug = f"{category['slug']}--{variant_key.replace('.', '-')}"
         if template_slug in used_template_slugs:
@@ -479,16 +516,13 @@ def build_manifest(source_path: Path) -> dict[str, Any]:
                 details=[template_name, category["name"]],
             )
 
-        unlabeled_columns: list[str] = []
-        for column in range(3, sheet.max_column + 1):
-            if cell_text(sheet.cell(header_row, column).value):
-                continue
-            if any(
-                meaningful(sheet.cell(row, column).value)
-                for row in range(1, sheet.max_row + 1)
-                if row != header_row
-            ):
-                unlabeled_columns.append(sheet.cell(header_row, column).column_letter)
+        unlabeled_columns = [
+            get_column_letter(c) for c in columns
+            if c >= 3 and not cell_text(rules[header_row][c]) and (
+                any(meaningful(rule[c]) for rule in rules.values())
+                or any(meaningful(values[c]) for _, values in source_rows)
+            )
+        ]
         if unlabeled_columns:
             diagnostics.add(
                 "UNLABELED_COLUMNS_IGNORED",
@@ -502,28 +536,53 @@ def build_manifest(source_path: Path) -> dict[str, Any]:
         assets: list[dict[str, Any]] = []
         broken_locations: list[str] = []
         incomplete_fields: list[str] = []
-        for column in range(1, sheet.max_column + 1):
-            label = cell_text(sheet.cell(header_row, column).value)
+        for column in columns:
+            label = cell_text(rules[header_row][column])
+            if column in section_labels:
+                label = f"{label} · {section_labels[column]}"
             if not label:
                 continue
-            character = cell_text(sheet.cell(1, column).value).upper()
-            requirement = cell_text(sheet.cell(2, column).value)
+            character = cell_text(rules[1][column]).upper()
+            requirement = cell_text(rules[2][column])
+            if words(label) == "peso kg" and character in ASSET_CHARACTERS:
+                diagnostics.add(
+                    "WEIGHT_ASSET_TYPE",
+                    "Peso [kg] figura como archivo o imagen. Se conserva como texto para revisión.",
+                    sheet=sheet.title, location=f"{get_column_letter(column)}1",
+                    details=[character],
+                )
+                character = "ALFANUMERICO"
             inferred_asset = asset_type(label)
             if character in ASSET_CHARACTERS or inferred_asset:
-                if inferred_asset and inferred_asset not in {item["type"] for item in assets}:
+                if not inferred_asset:
+                    diagnostics.add(
+                        "UNMAPPED_ASSET",
+                        "El encabezado no identifica un tipo de archivo del PIM. Pendiente de revisión.",
+                        sheet=sheet.title, location=f"{get_column_letter(column)}1", details=[label, character],
+                    )
+                elif inferred_asset in {item["type"] for item in assets}:
+                    diagnostics.add(
+                        "SHARED_ASSET_TYPE",
+                        "Varios encabezados corresponden al mismo tipo de archivo del PIM.",
+                        sheet=sheet.title, location=f"{get_column_letter(column)}{header_row}",
+                        details=[label, inferred_asset],
+                    )
+                    if fold(requirement) == "obligatorio":
+                        next(item for item in assets if item["type"] == inferred_asset)["required"] = True
+                else:
                     assets.append(
                         {"type": inferred_asset, "required": fold(requirement) == "obligatorio"}
                     )
                 continue
             if not character or not requirement:
-                incomplete_fields.append(sheet.cell(header_row, column).coordinate)
+                incomplete_fields.append(f"{get_column_letter(column)}{header_row}")
             candidate_key = attribute_key(label)
-            identity = candidate_key if candidate_key in BASE_ERP_KEYS else words(label)
+            identity = candidate_key if candidate_key in BASE_ERP_KEYS or candidate_key == "codigo_ean" else words(label)
             raw_values: list[object] = []
-            for row in range(header_row + 1, sheet.max_row + 1):
-                value = sheet.cell(row, column).value
+            for row, values in source_rows:
+                value = values[column]
                 if is_broken_marker(value):
-                    broken_locations.append(sheet.cell(row, column).coordinate)
+                    broken_locations.append(f"{get_column_letter(column)}{row}")
                 elif meaningful(value):
                     raw_values.append(value)
             occurrence = {
@@ -531,7 +590,7 @@ def build_manifest(source_path: Path) -> dict[str, Any]:
                 "candidateKey": candidate_key,
                 "label": label,
                 "character": character,
-                "receives": cell_text(sheet.cell(3, column).value),
+                "receives": cell_text(rules[3][column]),
                 "unit": explicit_unit(label),
                 "rawValues": raw_values,
             }
@@ -541,12 +600,12 @@ def build_manifest(source_path: Path) -> dict[str, Any]:
                     "identity": identity,
                     "column": column,
                     "required": fold(requirement) == "obligatorio",
-                    "replicable": yes(sheet.cell(4, column).value),
-                    "includeInTechnicalSheet": yes(sheet.cell(5, column).value),
+                    "replicable": yes(rules[4][column]),
+                    "includeInTechnicalSheet": yes(rules[5][column]),
                     "roles": {
-                        "ADMINISTRADOR": yes(sheet.cell(7, column).value),
-                        "COMPRAS": yes(sheet.cell(8, column).value),
-                        "VENTAS": yes(sheet.cell(9, column).value),
+                        "ADMINISTRADOR": yes(rules[7][column]),
+                        "COMPRAS": yes(rules[8][column]),
+                        "VENTAS": yes(rules[9][column]),
                     },
                 }
             )
@@ -573,15 +632,19 @@ def build_manifest(source_path: Path) -> dict[str, Any]:
         if sku_attribute is None:
             raise ValueError(f"{sheet.title}: no contiene Código de Articulo - CDR")
         products: list[dict[str, Any]] = []
-        for row in range(header_row + 1, sheet.max_row + 1):
-            raw_sku = sheet.cell(row, sku_attribute["column"]).value
-            if not meaningful(raw_sku) or fold(raw_sku) == "plano":
+        for row, cells in source_rows:
+            raw_sku = cells[sku_attribute["column"]]
+            if not meaningful(raw_sku):
                 continue
             values = {
-                item["identity"]: sheet.cell(row, item["column"]).value
+                item["identity"]: cells[item["column"]]
                 for item in attributes
-                if meaningful(sheet.cell(row, item["column"]).value)
+                if meaningful(cells[item["column"]])
             }
+            if fold(raw_sku) in {"plano", "plano referencial"} and len(values) == 1:
+                diagnostics.add("DRAWING_LABEL", "Rótulo de plano sin datos de producto.",
+                                sheet=sheet.title, location=f"fila {row}")
+                continue
             products.append({"excelRow": row, "rawValues": values})
 
         raw_templates.append(
@@ -619,8 +682,11 @@ def build_manifest(source_path: Path) -> dict[str, Any]:
         key = identity_to_key[identity]
         values = [value for entry in entries for value in entry["rawValues"] if meaningful(value)]
         numeric_declared = all(entry["character"].startswith("NUMERICO") for entry in entries)
-        all_numeric = bool(values) and all(parse_number(value) is not None for value in values)
-        all_boolean = bool(values) and all(parse_boolean(value) is not None for value in values)
+        all_numeric = (schema_only or bool(values)) and all(parse_number(value) is not None for value in values)
+        all_boolean = (
+            key in {"ecommerce", "bloqueado_venta", "bloqueado_compra"}
+            if schema_only else bool(values) and all(parse_boolean(value) is not None for value in values)
+        )
         units = {entry["unit"] for entry in entries if entry["unit"]}
         unit = next(iter(units)) if len(units) == 1 and numeric_declared and all_numeric else None
         data_type = (
@@ -762,17 +828,14 @@ def build_manifest(source_path: Path) -> dict[str, Any]:
     unified_codes = {
         product["unifiedCode"] for template in templates for product in template["products"]
     }
-    relations: dict[str, list[dict[str, object]]] = {
-        "oem": relation_rows(book["OEM"], diagnostics) if "OEM" in book.sheetnames else [],
-        "homologs": relation_rows(book["HOMOLOGOS"], diagnostics)
-        if "HOMOLOGOS" in book.sheetnames
-        else [],
-        "applications": relation_rows(book["APLICACIONES"], diagnostics)
-        if "APLICACIONES" in book.sheetnames
-        else [],
-        "unifiedCodes": relation_rows(book["CODIGO UNIFICADOR"], diagnostics)
-        if "CODIGO UNIFICADOR" in book.sheetnames
-        else [],
+    relations = {
+        key: relation_rows(book[title], diagnostics) if not schema_only and title in book.sheetnames else []
+        for key, title in (
+            ("oem", "OEM"),
+            ("homologs", "HOMOLOGOS"),
+            ("applications", "APLICACIONES"),
+            ("unifiedCodes", "CODIGO UNIFICADOR"),
+        )
     }
     unknown_relation_codes = sorted(
         {
@@ -806,16 +869,19 @@ def build_manifest(source_path: Path) -> dict[str, Any]:
 
 
 def main() -> None:
-    if len(sys.argv) not in {2, 3}:
-        raise SystemExit("usage: generate-client-template-manifest.py INPUT.xlsx [OUTPUT.json]")
-    source_path = Path(sys.argv[1]).expanduser().resolve()
-    output_path = (
-        Path(sys.argv[2]).expanduser().resolve()
-        if len(sys.argv) == 3
-        else Path(__file__).resolve().parents[1]
-        / "apps/api/src/database/client-template-manifest.json"
-    )
-    manifest = build_manifest(source_path)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("input", type=Path)
+    parser.add_argument("output", type=Path, nargs="?")
+    parser.add_argument("--schema-only", action="store_true", help="Exclude examples and relations")
+    args = parser.parse_args()
+    source_path = args.input.expanduser().resolve()
+    default_path = Path(__file__).resolve().parents[1] / "apps/api/src/database/client-template-manifest.json"
+    output_path = args.output.expanduser().resolve() if args.output else default_path
+    if args.schema_only and output_path == default_path:
+        parser.error("--schema-only requires a separate output file outside the demo manifest")
+    if output_path == source_path or output_path.suffix.lower() != ".json":
+        parser.error("Choose a separate .json output file")
+    manifest = build_manifest(source_path, schema_only=args.schema_only)
     output_path.parent.mkdir(parents=True, exist_ok=True)
     output_path.write_text(
         json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"

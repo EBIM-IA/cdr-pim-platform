@@ -171,6 +171,35 @@ describe('Durable reporting and AX reception monitor', () => {
     expect(report.unsuccessfulTerms).toHaveLength(2);
     expect(await reports.searchReport({ to: '2000-01-01' })).toMatchObject({ total: 0, terms: [] });
   });
+  it('counts exact AX codes across all batches independently of the selected page and template assignments', async () => {
+    const monitor = new PostgresAxInboxReadModel(database.sql);
+    expect((await monitor.read({})).catalogComparison).toEqual({
+      distinctCodes: 0,
+      matchingCodes: 0,
+      missingCodes: 0,
+      repeatedRecords: 0,
+    });
+    await database.sql`INSERT INTO products(id,sku,name,status) VALUES (${productId},'001','Rodamiento','draft')`;
+    for (const batch of ['A', 'B']) {
+      const id = newUuid();
+      await database.sql`INSERT INTO ax_inbound_batches(id,external_batch_id,sent_at,request_hash,status,record_count,correlation_id,received_at)
+        VALUES (${id},${batch},now(),${'sha256:' + 'a'.repeat(64)},'received',2,'correlation',now())`;
+      await database.sql`INSERT INTO ax_inbound_records(id,batch_id,row_number,item_code,supplier_code,payload) VALUES
+        (${newUuid()},${id},1,'001','PROV','{}'::jsonb),
+        (${newUuid()},${id},2,${batch === 'A' ? '1' : '002'},'PROV','{}'::jsonb)`;
+    }
+    const first = axInboxMonitorSchema.parse(await monitor.read({ axBatchId: 'A', pageSize: 1 }));
+    expect(first.catalogComparison).toEqual({
+      distinctCodes: 3,
+      matchingCodes: 1,
+      missingCodes: 2,
+      repeatedRecords: 1,
+    });
+    expect(first.records[0]).toMatchObject({ itemCode: '001', inCatalog: true });
+    const second = await monitor.read({ axBatchId: 'A', page: 2, pageSize: 1 });
+    expect(second.records[0]).toMatchObject({ itemCode: '1', inCatalog: false });
+    expect(second.catalogComparison).toEqual(first.catalogComparison);
+  });
   it('shows real inbox batches and paginated records without claiming they were processed', async () => {
     const batchId = newUuid();
     const contractWarnings = [

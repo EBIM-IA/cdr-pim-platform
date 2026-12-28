@@ -225,6 +225,12 @@ describe('Reference operations layouts', () => {
       axInbox: {
         totalBatches: 1,
         totalRecords: 1,
+        catalogComparison: {
+          distinctCodes: 1,
+          matchingCodes: 0,
+          missingCodes: 1,
+          repeatedRecords: 0,
+        },
         recentBatches: [batch],
         selectedBatch: {
           ...batch,
@@ -236,6 +242,7 @@ describe('Reference operations layouts', () => {
             id: '10000000-0000-4000-8000-000000000002',
             rowNumber: 1,
             itemCode: '00001',
+            inCatalog: false,
             supplierCode: null,
             sourceModifiedAt: '2026-11-30T15:00:00Z',
             payload: {
@@ -259,11 +266,14 @@ describe('Reference operations layouts', () => {
     );
     expect(screen.getByText('AX_FRECUENCIA_MISSING')).toBeVisible();
     expect(screen.getByText('Filas 1')).toBeVisible();
+    expect(screen.getByText('Códigos distintos')).toBeVisible();
+    expect(screen.getByText('Registros adicionales')).toBeVisible();
     const records = within(screen.getByRole('table', { name: 'Registros recibidos de AX' }));
     expect(records.getByRole('cell', { name: 'ROD-001' })).toBeVisible();
     expect(records.getByRole('cell', { name: 'Sellado en ambos lados' })).toBeVisible();
     expect(records.getByRole('cell', { name: 'No' })).toBeVisible();
     expect(records.getByRole('cell', { name: 'Sin dato' })).toBeVisible();
+    expect(records.getByRole('cell', { name: 'Sin coincidencia' })).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: 'Descargar registros CSV' }));
     await waitFor(() =>
       expect(mocks.downloadCsv).toHaveBeenCalledWith(
@@ -286,6 +296,7 @@ describe('Reference operations layouts', () => {
             'Especificación técnica',
             'Descripción',
             'Fecha AX',
+            'SKU en el PIM',
             'Estado',
           ],
           rows: [
@@ -307,6 +318,7 @@ describe('Reference operations layouts', () => {
               'Sellado en ambos lados',
               undefined,
               '2026-11-30T10:00:00-05:00',
+              'Sin coincidencia',
               'Recibido; pendiente de aplicación',
             ],
           ],

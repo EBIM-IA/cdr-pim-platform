@@ -344,6 +344,11 @@ function formatAxProductCell(row: AxInboxMonitorDto['records'][number], field: k
   return field === 'fechaModificacion' ? formatWorkspaceDateTime(value) : value;
 }
 
+function catalogMatchLabel(inCatalog: boolean | undefined) {
+  if (inCatalog === undefined) return 'Sin comparar';
+  return inCatalog ? 'SKU encontrado' : 'Sin coincidencia';
+}
+
 export function IntegrationsReferenceView({
   workspace,
   view,
@@ -359,6 +364,7 @@ export function IntegrationsReferenceView({
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const inbox = (live ?? workspace).axInbox;
+  const comparison = inbox?.catalogComparison;
   const batch = inbox?.selectedBatch;
   const showLegacyLine = inbox?.records.some((row) => Boolean(row.payload.codigoLinea));
   const batchColumns = axProductColumns.filter(
@@ -407,11 +413,13 @@ export function IntegrationsReferenceView({
             ...axProductColumns.map(([field, label]) =>
               field === 'fechaModificacion' ? 'Fecha AX' : label,
             ),
+            'SKU en el PIM',
             'Estado',
           ],
           rows: rows.map((row) => [
             row.rowNumber,
             ...axProductColumns.map(([field]) => axProductCell(row, field)),
+            catalogMatchLabel(row.inCatalog),
             'Recibido; pendiente de aplicación',
           ]),
         },
@@ -547,11 +555,13 @@ export function IntegrationsReferenceView({
           >
             <thead className="border-b bg-slate-50">
               <tr>
-                {['Fila', ...batchColumns.map(([, label]) => label), 'Estado'].map((label) => (
-                  <th key={label} className="p-3">
-                    {label}
-                  </th>
-                ))}
+                {['Fila', ...batchColumns.map(([, label]) => label), 'SKU en el PIM', 'Estado'].map(
+                  (label) => (
+                    <th key={label} className="p-3">
+                      {label}
+                    </th>
+                  ),
+                )}
               </tr>
             </thead>
             <tbody>
@@ -563,6 +573,7 @@ export function IntegrationsReferenceView({
                       {formatAxProductCell(row, field)}
                     </td>
                   ))}
+                  <td className="p-3">{catalogMatchLabel(row.inCatalog)}</td>
                   <td className="p-3">Recibido · pendiente de aplicación</td>
                 </tr>
               ))}
@@ -643,6 +654,36 @@ export function IntegrationsReferenceView({
         >
           {error}
         </div>
+      ) : null}
+      {comparison ? (
+        <Panel title="Códigos de AX y catálogo del PIM · Todo el historial">
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            <Indicator
+              label="Códigos distintos"
+              value={comparison.distinctCodes}
+              note="Cada artículo de AX se cuenta una vez"
+            />
+            <Indicator
+              label="En el catálogo"
+              value={comparison.matchingCodes}
+              note="El código coincide con un SKU del PIM"
+            />
+            <Indicator
+              label="Sin coincidencia"
+              value={comparison.missingCodes}
+              note="El PIM no tiene ese SKU exacto"
+            />
+            <Indicator
+              label="Registros adicionales"
+              value={comparison.repeatedRecords}
+              note="Incluye reenvíos y actualizaciones del mismo código"
+            />
+          </div>
+          <p className="mt-3 text-xs text-muted-foreground">
+            Se comparan todos los lotes, incluidos los de prueba. Un SKU puede existir desde antes
+            del envío. Los lotes recibidos aún están pendientes de aplicación al catálogo.
+          </p>
+        </Panel>
       ) : null}
       {view === 'batches' ? (
         <>

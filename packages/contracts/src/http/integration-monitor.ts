@@ -26,6 +26,14 @@ const axInboxBatchDetailSchema = axInboxBatchSchema.extend({
 export const axInboxMonitorSchema = z.object({
   totalBatches: z.number().int().nonnegative(),
   totalRecords: z.number().int().nonnegative(),
+  catalogComparison: z
+    .object({
+      distinctCodes: z.number().int().nonnegative(),
+      repeatedRecords: z.number().int().nonnegative(),
+      matchingCodes: z.number().int().nonnegative(),
+      missingCodes: z.number().int().nonnegative(),
+    })
+    .optional(),
   recentBatches: z.array(axInboxBatchSchema),
   selectedBatch: axInboxBatchDetailSchema.nullable(),
   records: z.array(
@@ -33,6 +41,7 @@ export const axInboxMonitorSchema = z.object({
       id: z.string().uuid(),
       rowNumber: z.number().int().positive(),
       itemCode: z.string(),
+      inCatalog: z.boolean().optional(),
       supplierCode: z.string().nullable(),
       sourceModifiedAt: z.string().datetime().nullable(),
       payload: z.record(z.string(), z.union([z.string(), z.boolean(), z.null()])).default({}),
