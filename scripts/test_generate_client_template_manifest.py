@@ -42,6 +42,7 @@ class GenerateClientTemplateManifestTest(unittest.TestCase):
         self.assertFalse(any(manifest["relations"].values()))
         self.assertNotIn("SKU-SIN-UNIFICADOR", str(manifest))
         attrs = {a["key"]: a for a in manifest["templates"][0]["attributes"]}
+        self.assertEqual(attrs["codigo_articulo"]["sourceColumn"], 3)
         self.assertFalse(attrs["codigo_ean"]["required"])
         self.assertTrue(attrs["longitud_del_cordon_mm"]["required"])
         self.assertIn("predeterminado_dimensiones", attrs)

@@ -243,6 +243,8 @@ describe('Reference operations layouts', () => {
             rowNumber: 1,
             itemCode: '00001',
             inCatalog: false,
+            missingFields: ['Frecuencia'],
+            preservedFields: [],
             supplierCode: null,
             sourceModifiedAt: '2026-11-30T15:00:00Z',
             payload: {
@@ -268,6 +270,9 @@ describe('Reference operations layouts', () => {
     expect(screen.getByText('Filas 1')).toBeVisible();
     expect(screen.getByText('Códigos distintos')).toBeVisible();
     expect(screen.getByText('Registros adicionales')).toBeVisible();
+    const missing = within(screen.getByRole('table', { name: 'Datos faltantes por artículo' }));
+    expect(missing.getByRole('rowheader', { name: '00001' })).toBeVisible();
+    expect(missing.getByRole('cell', { name: 'Frecuencia' })).toBeVisible();
     const records = within(screen.getByRole('table', { name: 'Registros recibidos de AX' }));
     expect(records.getByRole('cell', { name: 'ROD-001' })).toBeVisible();
     expect(records.getByRole('cell', { name: 'Sellado en ambos lados' })).toBeVisible();
@@ -297,6 +302,8 @@ describe('Reference operations layouts', () => {
             'Descripción',
             'Fecha AX',
             'SKU en el PIM',
+            'Datos faltantes en AX',
+            'Datos que se conservan en el PIM',
             'Estado',
           ],
           rows: [
@@ -319,6 +326,8 @@ describe('Reference operations layouts', () => {
               undefined,
               '2026-11-30T10:00:00-05:00',
               'Sin coincidencia',
+              'Frecuencia',
+              '',
               'Recibido; pendiente de aplicación',
             ],
           ],

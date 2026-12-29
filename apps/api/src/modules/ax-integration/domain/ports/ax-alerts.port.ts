@@ -13,6 +13,7 @@ export interface AxAlertDelivery {
   readonly recordCount: number;
   readonly warningRecordCount: number;
   readonly warnings: readonly AxContractWarning[];
+  readonly itemCodes: readonly string[];
   readonly recipients: readonly string[];
 }
 

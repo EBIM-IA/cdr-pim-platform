@@ -366,6 +366,7 @@ export function IntegrationsReferenceView({
   const inbox = (live ?? workspace).axInbox;
   const comparison = inbox?.catalogComparison;
   const batch = inbox?.selectedBatch;
+  const incomplete = inbox?.records.filter((record) => record.missingFields?.length) ?? [];
   const showLegacyLine = inbox?.records.some((row) => Boolean(row.payload.codigoLinea));
   const batchColumns = axProductColumns.filter(
     ([field]) => field !== 'codigoLinea' || showLegacyLine,
@@ -414,12 +415,16 @@ export function IntegrationsReferenceView({
               field === 'fechaModificacion' ? 'Fecha AX' : label,
             ),
             'SKU en el PIM',
+            'Datos faltantes en AX',
+            'Datos que se conservan en el PIM',
             'Estado',
           ],
           rows: rows.map((row) => [
             row.rowNumber,
             ...axProductColumns.map(([field]) => axProductCell(row, field)),
             catalogMatchLabel(row.inCatalog),
+            row.missingFields?.join(', ') ?? '',
+            row.preservedFields?.join(', ') ?? '',
             'Recibido; pendiente de aplicación',
           ]),
         },
@@ -528,7 +533,7 @@ export function IntegrationsReferenceView({
       {batch ? (
         <Panel title="Advertencias de contrato">
           <p className="text-sm text-muted-foreground">
-            {batch.warningRecordCount} registros con advertencias
+            {batch.warningRecordCount} registros con advertencias al recibir el lote
           </p>
           {batch.contractWarnings.length ? (
             <ul className="mt-3 divide-y text-xs">
@@ -545,6 +550,42 @@ export function IntegrationsReferenceView({
               ))}
             </ul>
           ) : null}
+        </Panel>
+      ) : null}
+      {incomplete.length ? (
+        <Panel title="Datos faltantes por artículo">
+          <p className="text-sm text-muted-foreground">
+            Revisión de esta página con las reglas actuales. Los campos vacíos de AX conservan los
+            datos existentes. El CSV incluye todas las páginas del lote.
+          </p>
+          <div className="mt-3 max-h-72 overflow-auto">
+            <table
+              aria-label="Datos faltantes por artículo"
+              className="w-full min-w-[650px] text-left text-xs"
+            >
+              <thead className="sticky top-0 bg-slate-50">
+                <tr>
+                  {['Fila', 'Artículo', 'Falta en AX', 'Se conserva en el PIM'].map((label) => (
+                    <th key={label} className="p-2">
+                      {label}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {incomplete.map((row) => (
+                  <tr key={row.id} className="border-b align-top">
+                    <td className="p-2">{row.rowNumber}</td>
+                    <th scope="row" className="p-2">
+                      {row.itemCode}
+                    </th>
+                    <td className="p-2">{row.missingFields?.join(', ')}</td>
+                    <td className="p-2">{row.preservedFields?.join(', ') || '—'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </Panel>
       ) : null}
       <Panel title="Registros recibidos">

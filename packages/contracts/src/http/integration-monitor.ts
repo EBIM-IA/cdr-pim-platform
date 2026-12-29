@@ -42,6 +42,8 @@ export const axInboxMonitorSchema = z.object({
       rowNumber: z.number().int().positive(),
       itemCode: z.string(),
       inCatalog: z.boolean().optional(),
+      missingFields: z.array(z.string()).optional(),
+      preservedFields: z.array(z.string()).optional(),
       supplierCode: z.string().nullable(),
       sourceModifiedAt: z.string().datetime().nullable(),
       payload: z.record(z.string(), z.union([z.string(), z.boolean(), z.null()])).default({}),

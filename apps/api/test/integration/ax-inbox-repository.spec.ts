@@ -90,6 +90,33 @@ describe('DrizzleAxInboxRepository', () => {
     expect(countRow?.count).toBe(1);
   });
 
+  it('identifies affected SKUs beyond the warning sample without returning existing values or changing products', async () => {
+    await database.sql`INSERT INTO products(id,sku,name,status,brand) VALUES (${newUuid()},'0059','Rodamiento','draft','Marca existente')`;
+    const receive = new ReceiveAxBatchUseCase(
+      repository,
+      new FixedClock(new Date(request.fechaEnvio)),
+      silentLogger,
+    );
+    await receive.execute({
+      ...request,
+      productos: Array.from({ length: 60 }, (_, index) => ({
+        ...request.productos[0]!,
+        codigoArticulo: String(index).padStart(4, '0'),
+        marca: '  ',
+        ecommerce: false,
+      })),
+    });
+    const detail = await new PostgresAxInboxReadModel(database.sql).read({ page: 6, pageSize: 10 });
+    const last = detail.records.at(-1);
+    expect(last).toMatchObject({ itemCode: '0059', preservedFields: ['Marca'], inCatalog: true });
+    expect(last?.missingFields).toContain('Marca');
+    expect(last?.missingFields).not.toContain('Comercio electrónico');
+    expect(JSON.stringify(last)).not.toContain('Marca existente');
+    expect(await database.sql`SELECT brand FROM products WHERE sku='0059'`).toMatchObject([
+      { brand: 'Marca existente' },
+    ]);
+  });
+
   it('retains all 1000 products in order after replaying the same batch', async () => {
     const products = Array.from({ length: 1000 }, (_, index) => ({
       codigoArticulo: String(index + 1).padStart(6, '0'),
@@ -184,6 +211,7 @@ describe('DrizzleAxInboxRepository', () => {
     const mine = results[0] !== 'busy';
     expect(results[mine ? 0 : 1]).toMatchObject({
       recipients: ['sistemas@example.test'],
+      itemCodes: [request.productos[0]!.codigoArticulo],
       warningRecordCount: 1,
       receivedAt: now,
     });

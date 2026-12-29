@@ -14,6 +14,21 @@ La opción `--schema-only` conserva la matriz de categorías, las variantes y la
 
 Este JSON excluye productos y relaciones. El proceso no publica plantillas ni modifica el manifiesto de demostración. Antes de usarlo para una migración hay que revisar los avisos de categorías incompletas, archivos sin correspondencia, tipos de archivo compartidos y peso clasificado como archivo. El peso en kg se conserva como texto en ese último caso. El modo completo mantiene las validaciones de identificación de productos, duplicados y referencias.
 
+## Preparar datos complementarios de artículos reales
+
+Genera la estructura con la versión actual del script para conservar la posición de cada columna. Desde la raíz del repositorio, usa el mismo libro y un nombre de ZIP nuevo.
+
+```bash
+python3 -B -m unittest scripts/test_prepare_pim_enrichment.py
+python3 -B scripts/prepare_pim_enrichment.py "$LIBRO" /tmp/estructura-pim.json /tmp/complementos-pim.zip --expected 130 --assignments "$ASIGNACIONES"
+```
+
+El archivo opcional de asignaciones contiene únicamente decisiones confirmadas por SKU exacto, por ejemplo `{"0001":"42.1"}`. Omite `--assignments "$ASIGNACIONES"` si aún no hay decisiones. El preparador comprueba el SHA-256 del Excel y cuenta variantes adicionales por separado al calcular las siete plantillas base pendientes.
+
+Cada CSV identifica artículos por SKU y contiene solo atributos de autoridad PIM importables por Administración. Las celdas vacías y el guion de borrado se omiten. La asignación automática requiere una sola plantilla coincidente con los tres niveles de categoría y la hoja. Las rutas ambiguas y los SKU repetidos quedan fuera salvo asignación explícita. Los valores compartidos contradictorios o sin unificador fiable se apartan, igual que números dudosos y errores de Excel.
+
+Descomprime el ZIP y revisa `revision.json`. Allí se indican las filas de origen de cada CSV, rutas por resolver, incidencias y campos obligatorios sin dato en el libro. Un faltante en el Excel puede estar cubierto en el PIM. En **Importaciones**, selecciona la categoría y la plantilla correspondientes, comprueba el mapeo y abre la vista previa del CSV. Verifica los SKU, los permisos del usuario, las diferencias frente a valores existentes y los grupos afectados antes de confirmar. La preparación local no publica plantillas ni escribe en el catálogo.
+
 ## Previsualizar relaciones
 
 1. En Importaciones, abre una nueva importación y selecciona OEM, Homólogos o Aplicaciones. Sube el libro XLSX del cliente. Repite la operación por destino.

@@ -726,6 +726,7 @@ def extract_manifest(book: Any, source_path: Path, source_hash: str, schema_only
             attributes.append(
                 {
                     "key": definition["key"],
+                    **({"sourceColumn": item["column"]} if schema_only else {}),
                     "required": item["required"],
                     "replicable": item["replicable"],
                     "searchable": True,
