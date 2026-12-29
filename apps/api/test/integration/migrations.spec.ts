@@ -57,6 +57,9 @@ describe('migration runner', () => {
         'audit_entries',
         'ax_alert_outbox',
         'ax_alert_settings',
+        'ax_catalog_control',
+        'ax_catalog_results',
+        'ax_catalog_versions',
         'ax_inbound_batches',
         'ax_inbound_records',
         'catalog_categories',
@@ -104,6 +107,12 @@ describe('migration runner', () => {
         'template_attribute_assignments',
         'template_attribute_role_access',
         'unified_code_requests',
+      ]);
+      const control = await target`
+        SELECT id, enabled, start_at, revision, updated_by FROM ax_catalog_control
+      `;
+      expect(control).toEqual([
+        { id: 'default', enabled: false, start_at: null, revision: 0, updated_by: null },
       ]);
 
       const auditId = randomUUID();
