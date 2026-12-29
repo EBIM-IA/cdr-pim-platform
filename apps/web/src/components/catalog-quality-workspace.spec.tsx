@@ -246,11 +246,16 @@ describe('CatalogQualityWorkspace', () => {
       total: 1,
     });
     render(<CatalogQualityWorkspace workspace={workspace} />);
+    // The summary can render before the selected product's asset effect runs.
+    await waitFor(() => expect(listProductAssets).toHaveBeenCalledTimes(1));
+    expect(listProductAssets).toHaveBeenCalledWith(
+      { productId: first.id },
+      expect.any(AbortSignal),
+    );
     await screen.findByText(
       'El producto necesita una categoría y una plantilla activas para evaluar sus requisitos.',
     );
     expect(fetchProductAttributeSheet).not.toHaveBeenCalled();
-    expect(listProductAssets).toHaveBeenCalledTimes(1);
     expect(screen.getByRole('link', { name: 'Editar enriquecimiento' })).toHaveAttribute(
       'href',
       `/products/${first.id}?edit=enrichment`,

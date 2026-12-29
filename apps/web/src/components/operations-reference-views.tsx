@@ -14,6 +14,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 
 import { ModulePolicyEditor } from '@/components/module-policy-editor';
 import { AdministrationUsersView } from '@/components/administration-users-view';
+import { AxCatalogPanel } from '@/components/ax-catalog-panel';
 import { AxAlertSettings } from '@/components/ax-alert-settings';
 import { IntegrationExecutionMonitor } from '@/components/integration-execution-monitor';
 import { IntegrationSourceCandidates } from '@/components/integration-source-candidates';
@@ -353,10 +354,12 @@ export function IntegrationsReferenceView({
   workspace,
   view,
   canManageAlerts = false,
+  canProcessCatalog = false,
 }: {
   workspace: WorkspaceDto;
   view: 'sources' | 'monitor' | 'batches';
   canManageAlerts?: boolean;
+  canProcessCatalog?: boolean;
 }) {
   const [detailId, setDetailId] = useState<string | null>(null);
   const [live, setLive] = useState<WorkspaceDto | null>(null);
@@ -366,6 +369,14 @@ export function IntegrationsReferenceView({
   const inbox = (live ?? workspace).axInbox;
   const comparison = inbox?.catalogComparison;
   const batch = inbox?.selectedBatch;
+  const [lookup, setLookup] = useState('');
+  const application = batch?.application;
+  const resultLabel = (record: AxInboxMonitorDto['records'][number]) =>
+    record.outcome
+      ? [record.outcome.status.replaceAll('_', ' '), record.outcome.reason]
+          .filter(Boolean)
+          .join(' · ')
+      : null;
   const incomplete = inbox?.records.filter((record) => record.missingFields?.length) ?? [];
   const showLegacyLine = inbox?.records.some((row) => Boolean(row.payload.codigoLinea));
   const batchColumns = axProductColumns.filter(
@@ -425,7 +436,7 @@ export function IntegrationsReferenceView({
             catalogMatchLabel(row.inCatalog),
             row.missingFields?.join(', ') ?? '',
             row.preservedFields?.join(', ') ?? '',
-            'Recibido; pendiente de aplicación',
+            resultLabel(row) ?? 'Recibido; pendiente de aplicación',
           ]),
         },
         `AX_${batch.externalId.replace(/[^a-zA-Z0-9_-]/g, '_')}`,
@@ -463,7 +474,11 @@ export function IntegrationsReferenceView({
               <td className="p-3">{row.externalId}</td>
               <td className="p-3">{formatWorkspaceDateTime(row.receivedAt)}</td>
               <td className="p-3">{row.recordCount}</td>
-              <td className="p-3">Recibido · pendiente de aplicación</td>
+              <td className="p-3">
+                {row.application
+                  ? 'Procesado · ' + row.application.review + ' para revisar'
+                  : 'Recibido · pendiente de aplicación'}
+              </td>
               <td className="p-3">
                 <Button
                   size="sm"
@@ -499,13 +514,37 @@ export function IntegrationsReferenceView({
           value={batch?.recordCount ?? 0}
           note="Conservados en el inbox durable"
         />
-        <Indicator label="Aplicados al catálogo" value="—" note="Pendiente de mapeo y reglas" />
+        <Indicator
+          label="Aplicados al catálogo"
+          value={application ? application.created + application.updated : '—'}
+          note={
+            application
+              ? application.created + ' altas · ' + application.updated + ' actualizaciones'
+              : 'Sin cambios confirmados'
+          }
+        />
         <Indicator
           label="Procesamiento"
-          value="Pendiente"
-          note="No se ha ejecutado la aplicación"
+          value={application ? 'Procesado' : 'Pendiente'}
+          note={
+            application
+              ? application.review +
+                ' para revisar · ' +
+                formatWorkspaceDateTime(application.processedAt)
+              : 'Lote recibido en el PIM'
+          }
         />
       </div>
+      {canProcessCatalog && ax?.values.configured === true && inbox ? (
+        <AxCatalogPanel
+          key={batch?.id ?? 'new'}
+          inbox={inbox}
+          refresh={async () => {
+            if (batch) await selectBatch(batch.externalId);
+            else setLive(await fetchWorkspace('integrations'));
+          }}
+        />
+      ) : null}
       <Panel title="Cabecera del lote">
         <dl className="grid gap-4 text-xs sm:grid-cols-2">
           {[
@@ -525,7 +564,7 @@ export function IntegrationsReferenceView({
           {batch
             ? String(
                 ax?.values.dependency ??
-                  'El lote se recibió. Para aplicarlo al catálogo, se deben conciliar los tres niveles de categoría y confirmar cómo tratar los SKU existentes.',
+                  'Los datos originales del lote se conservan tras procesarlo.',
               )
             : 'Selecciona un lote recibido para consultar su cabecera y sus registros.'}
         </p>
@@ -615,7 +654,9 @@ export function IntegrationsReferenceView({
                     </td>
                   ))}
                   <td className="p-3">{catalogMatchLabel(row.inCatalog)}</td>
-                  <td className="p-3">Recibido · pendiente de aplicación</td>
+                  <td className="p-3">
+                    {resultLabel(row) ?? 'Recibido · pendiente de aplicación'}
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -722,12 +763,43 @@ export function IntegrationsReferenceView({
           </div>
           <p className="mt-3 text-xs text-muted-foreground">
             Se comparan todos los lotes, incluidos los de prueba. Un SKU puede existir desde antes
-            del envío. Los lotes recibidos aún están pendientes de aplicación al catálogo.
+            del envío. El detalle de cada lote indica qué artículos se crearon, cambiaron o
+            requieren revisión.
           </p>
         </Panel>
       ) : null}
       {view === 'batches' ? (
         <>
+          <form
+            className="flex flex-wrap items-center gap-2"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (lookup.trim()) void selectBatch(lookup.trim());
+            }}
+          >
+            <Input
+              aria-label="Identificador de lote AX"
+              placeholder="Identificador de lote AX"
+              className="max-w-sm"
+              value={lookup}
+              maxLength={128}
+              onChange={(e) => setLookup(e.target.value)}
+            />
+            <Button variant="outline" size="sm" disabled={busy || !lookup.trim()}>
+              Consultar lote
+            </Button>
+            {batch ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={busy}
+                onClick={() => void selectBatch(batch.externalId)}
+              >
+                Actualizar lote
+              </Button>
+            ) : null}
+          </form>
           {batchDetail}
           <Panel title="Seleccionar lote recibido">{recentTable}</Panel>
           <Button asChild size="sm" variant="outline">
@@ -736,6 +808,18 @@ export function IntegrationsReferenceView({
         </>
       ) : (
         <>
+          <Panel title="Procesamiento de artículos de AX">
+            <div className="flex flex-wrap justify-between gap-2 text-sm">
+              <p>
+                {inbox?.catalogApplicationEnabled
+                  ? 'Procesamiento automático activo'
+                  : 'Procesamiento automático en pausa'}
+              </p>
+              <a className="font-medium text-primary underline" href="/integrations?view=batches">
+                Revisar lotes y resultados
+              </a>
+            </div>
+          </Panel>
           {canManageAlerts ? <AxAlertSettings /> : null}
           {workspace.integrationMonitor ? (
             <IntegrationExecutionMonitor
@@ -759,8 +843,8 @@ export function IntegrationsReferenceView({
               />
               <Indicator
                 label="Aplicación al catálogo"
-                value="Pendiente"
-                note="Requiere mapeo y reglas aprobadas"
+                value={inbox?.catalogApplicationEnabled ? 'Activo' : 'En pausa'}
+                note="Consulta los resultados por lote"
               />
               <Indicator
                 label="Conectores externos"

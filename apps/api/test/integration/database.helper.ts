@@ -108,6 +108,7 @@ export async function createTestDatabase(): Promise<TestDatabase> {
               ALTER TABLE audit_entries
                 DISABLE TRIGGER audit_entries_no_truncate;
 
+              UPDATE ax_catalog_control SET enabled=false,start_at=NULL,revision=0,updated_by=NULL,updated_at=NULL;
               TRUNCATE TABLE
                 pdf_design_settings,
                 application_column_settings,

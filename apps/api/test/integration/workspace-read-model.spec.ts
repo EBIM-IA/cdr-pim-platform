@@ -323,7 +323,7 @@ describe('PostgresWorkspaceReadModel', () => {
           values: expect.objectContaining({
             configured: false,
             state: 'Recepción deshabilitada en este entorno',
-            dependency: expect.stringContaining('lote con los tres niveles de categoría'),
+            dependency: expect.stringContaining('Los artículos nuevos se crean en borrador'),
           }),
         }),
         expect.objectContaining({
@@ -359,13 +359,13 @@ describe('PostgresWorkspaceReadModel', () => {
         }),
       ]),
     );
+    expect(integrations.axInbox?.catalogControl).toMatchObject({ enabled: false, startAt: null });
     expect(integrations.actions).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
           id: 'receive-ax-mock-batch',
           availability: 'blocked',
         }),
-        expect.objectContaining({ id: 'sync-ax', availability: 'blocked' }),
         expect.objectContaining({ id: 'publish-prestashop', availability: 'blocked' }),
         expect.objectContaining({ id: 'query-tecdoc', availability: 'blocked' }),
       ]),

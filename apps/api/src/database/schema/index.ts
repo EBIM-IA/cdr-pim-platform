@@ -1,3 +1,8 @@
+import {
+  axCatalogControl,
+  axCatalogResults,
+  axCatalogVersions,
+} from '../../modules/ax-catalog/infrastructure/ax-catalog.tables';
 import { pdfDesignSettings } from '../../modules/catalog-schema/infrastructure/persistence/pdf-design-settings.tables';
 import {
   catalogCategoryErpCodes,
@@ -107,6 +112,9 @@ export const schema = {
   fileMaintenanceLeases,
   axInboundBatches,
   axInboundRecords,
+  axCatalogControl,
+  axCatalogResults,
+  axCatalogVersions,
   axAlertOutbox,
   axAlertSettings,
   auditChangeItems,
@@ -160,6 +168,9 @@ export {
   fileMaintenanceLeases,
   axInboundBatches,
   axInboundRecords,
+  axCatalogControl,
+  axCatalogResults,
+  axCatalogVersions,
   axAlertOutbox,
   axAlertSettings,
   auditChangeItems,

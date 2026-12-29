@@ -1,3 +1,4 @@
+import { AxCatalogModule } from './modules/ax-catalog/ax-catalog.module';
 import { QualityModule } from './modules/quality/quality.module';
 import { FileMaintenanceModule } from './modules/file-maintenance/file-maintenance.module';
 import { type MiddlewareConsumer, Module, type NestModule } from '@nestjs/common';
@@ -147,6 +148,7 @@ import { API_ENV } from './shared/tokens';
     ProductCatalogsModule,
     FileMaintenanceModule,
     AxIntegrationModule,
+    AxCatalogModule,
     AxAlertAdministrationModule,
     WorkspacesModule,
   ],

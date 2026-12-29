@@ -1294,7 +1294,7 @@ export class PostgresWorkspaceReadModel implements WorkspaceReadModelPort {
       this.env.AX_INTEGRATION_AUTH_MODE === 'static_bearer' &&
       Boolean(this.env.AX_INTEGRATION_TOKEN);
     const axMappingDependency =
-      'Validar con Sismetic un lote con los tres niveles de categoría. CDR debe confirmar cómo tratar los SKU existentes antes de aplicarlos al catálogo.';
+      'Los artículos nuevos se crean en borrador. El detalle del lote indica las altas, los cambios y los casos por revisar.';
     const publicationDependency =
       'Falta confirmar el contrato de publicación en PrestaShop, el ambiente de pruebas, los accesos y el mapeo.';
     const ecommerceImagesConfigured = Boolean(
@@ -1499,7 +1499,7 @@ export class PostgresWorkspaceReadModel implements WorkspaceReadModelPort {
                 'Mock AX local',
                 'El receptor provisional está deshabilitado. Solo puede activarse en local/test con una credencial de máquina dedicada.',
               ),
-          blockedAction('sync-ax', 'Aplicar lotes AX al catálogo', axMappingDependency),
+
           blockedAction('publish-prestashop', 'Probar PrestaShop', publicationDependency),
           blockedAction('query-tecdoc', 'Consultar TecDoc', tecdocDependency),
         ],
