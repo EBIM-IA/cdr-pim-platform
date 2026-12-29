@@ -1,8 +1,70 @@
 import { describe, expect, it } from 'vitest';
 
-import { parseFirstXlsxWorksheet, worksheetRowsToRecords } from './xlsx-import';
+import { parseFirstXlsxWorksheet, readImportXlsx, worksheetRowsToRecords } from './xlsx-import';
+
+function relationFile(name: string, rows: string) {
+  const buffer = storedZip([
+    [
+      'xl/workbook.xml',
+      `<workbook xmlns:r="urn:rel"><sheets><sheet name="Categorías" r:id="r1"/><sheet name="${name}" r:id="r2"/></sheets></workbook>`,
+    ],
+    [
+      'xl/_rels/workbook.xml.rels',
+      '<Relationships><Relationship Id="r1" Target="worksheets/sheet1.xml"/><Relationship Id="r2" Target="/xl/worksheets/sheet8.xml"/></Relationships>',
+    ],
+    [
+      'xl/styles.xml',
+      '<styleSheet><cellXfs><xf numFmtId="0"/><xf numFmtId="11"/></cellXfs></styleSheet>',
+    ],
+    [
+      'xl/worksheets/sheet8.xml',
+      `<worksheet><sheetData><row r="1"><c r="A1"><v>1</v></c></row>${rows}</sheetData></worksheet>`,
+    ],
+  ]);
+  return { size: 11_000_000, arrayBuffer: async () => buffer } as File;
+}
+
+function relationRow(number: number, values: string[]) {
+  return `<row r="${number}">${values
+    .map(
+      (value, i) =>
+        `<c r="${String.fromCharCode(67 + i)}${number}" t="inlineStr"><is><t>${value}</t></is></c>`,
+    )
+    .join('')}</row>`;
+}
 
 describe('XLSX import reader', () => {
+  it('selects the OEM sheet at C10, keeps text codes and flags numeric scientific cells and exact repeats', async () => {
+    const file = relationFile(
+      'OEM',
+      relationRow(10, ['Código Unificador', 'Códigp OEM', 'Marca']) +
+        relationRow(11, ['001', '12E+03', 'VW']) +
+        relationRow(12, ['001', '12E+03', 'VW']) +
+        relationRow(13, ['001', '12E+03', 'AUDI']) +
+        '<row r="514"><c r="C514"><v>12</v></c><c r="D514" s="1"><v>517502</v></c></row>',
+    );
+    const result = await readImportXlsx(file, 'oem');
+    expect(result.sheetName).toBe('OEM');
+    expect(result.records).toEqual([
+      { 'Código Unificador': '001', 'Códigp OEM': '12E+03', Marca: 'VW' },
+      { 'Código Unificador': '001', 'Códigp OEM': '12E+03', Marca: 'AUDI' },
+    ]);
+    expect(result.warnings.join(' ')).toContain('fila 514');
+    expect(result.warnings.join(' ')).toContain('filas 12');
+    await expect(readImportXlsx(file, 'applications')).rejects.toThrow('APLICACIONES');
+    await expect(readImportXlsx(file, 'category')).rejects.toThrow('2 MB');
+  });
+  it('matches accented sheet names and reports missing brands by original Excel row', async () => {
+    const file = relationFile(
+      'Homólogos',
+      relationRow(10, ['Código Unificador', 'Código Homólogo', 'Marca Homólogo']) +
+        relationRow(11, ['001', '0015', 'ABC']) +
+        relationRow(1280, ['002', '0045']),
+    );
+    const result = await readImportXlsx(file, 'homologs');
+    expect(result.records).toHaveLength(1);
+    expect(result.warnings[0]).toContain('1280');
+  });
   it('maps the first row to object keys and ignores visually empty rows', () => {
     expect(
       worksheetRowsToRecords([

@@ -1,19 +1,11 @@
-/** Fields used to assess completeness of an AX batch during reception. */
-export interface ReceivedAxProduct {
-  readonly codigoProveedor?: string | null;
-  readonly categoriaNivel1?: string | null;
-  readonly categoriaNivel2?: string | null;
-  readonly categoriaNivel3?: string | null;
-  readonly codigoUnificador?: string | null;
-  readonly tipoAplicacion?: string | null;
-  readonly marca?: string | null;
-  readonly frecuencia?: string | null;
-  readonly ecommerce?: boolean | null;
-  readonly bloqueadoVenta?: boolean | null;
-  readonly bloqueadoCompra?: boolean | null;
-  readonly especificacionTecnica?: string | null;
-  readonly fechaModificacion?: string | null;
-}
+import {
+  absentAxValue,
+  axFields,
+  missingAxField,
+  type ReceivedAxProduct,
+} from './entities/ax-field-plan';
+
+export type { ReceivedAxProduct } from './entities/ax-field-plan';
 
 export interface AxContractWarning {
   readonly code: `AX_${string}`;
@@ -27,10 +19,6 @@ export interface AxContractWarning {
 /** Positions are logged, never product values: the log must not become a copy of the batch. */
 export const MAX_WARNING_INDEXES = 50;
 
-function isAbsent(value: string | boolean | null | undefined): boolean {
-  return value == null || (typeof value === 'string' && value.trim() === '');
-}
-
 export function summarizeContractWarnings(
   products: readonly ReceivedAxProduct[],
   lists: { readonly tiposAplicacion: readonly string[]; readonly frecuencias: readonly string[] },
@@ -40,40 +28,24 @@ export function summarizeContractWarnings(
     pendingDecision?: string;
     matches: (product: ReceivedAxProduct) => boolean;
   }> = [
-    { code: 'AX_CODIGO_PROVEEDOR_MISSING', matches: (p) => isAbsent(p.codigoProveedor) },
-    { code: 'AX_CATEGORIA_NIVEL1_MISSING', matches: (p) => isAbsent(p.categoriaNivel1) },
-    { code: 'AX_CATEGORIA_NIVEL2_MISSING', matches: (p) => isAbsent(p.categoriaNivel2) },
-    { code: 'AX_CATEGORIA_NIVEL3_MISSING', matches: (p) => isAbsent(p.categoriaNivel3) },
-    {
-      code: 'AX_TIPO_APLICACION_MISSING',
-      pendingDecision: 'P-05',
-      matches: (p) => isAbsent(p.tipoAplicacion),
-    },
-    {
-      code: 'AX_MARCA_MISSING',
-      pendingDecision: 'P-04/P-05',
-      matches: (p) => isAbsent(p.marca),
-    },
-    { code: 'AX_ECOMMERCE_MISSING', matches: (p) => isAbsent(p.ecommerce) },
-    { code: 'AX_BLOQUEADO_VENTA_MISSING', matches: (p) => isAbsent(p.bloqueadoVenta) },
-    { code: 'AX_BLOQUEADO_COMPRA_MISSING', matches: (p) => isAbsent(p.bloqueadoCompra) },
-    { code: 'AX_FECHA_MODIFICACION_MISSING', matches: (p) => isAbsent(p.fechaModificacion) },
-    { code: 'AX_CODIGO_UNIFICADOR_MISSING', matches: (p) => p.codigoUnificador === undefined },
-    { code: 'AX_FRECUENCIA_MISSING', matches: (p) => p.frecuencia === undefined },
-    {
-      code: 'AX_ESPECIFICACION_TECNICA_MISSING',
-      matches: (p) => p.especificacionTecnica === undefined,
-    },
+    ...axFields.map((rule) => ({
+      code: rule.code,
+      matches: (product: ReceivedAxProduct) => missingAxField(product, rule),
+    })),
     {
       code: 'AX_TIPO_APLICACION_INVALID',
       matches: ({ tipoAplicacion }) =>
         tipoAplicacion != null &&
-        !isAbsent(tipoAplicacion) &&
+        !absentAxValue(tipoAplicacion) &&
         !lists.tiposAplicacion.includes(tipoAplicacion),
     },
     {
       code: 'AX_FRECUENCIA_INVALID',
-      matches: ({ frecuencia }) => frecuencia != null && !lists.frecuencias.includes(frecuencia),
+      matches: ({ frecuencia }) =>
+        frecuencia != null &&
+        frecuencia !== 'NINGUNO' &&
+        !absentAxValue(frecuencia) &&
+        !lists.frecuencias.includes(frecuencia),
     },
   ];
 

@@ -45,7 +45,7 @@ import {
 } from '@/lib/operational-api';
 import { formatWorkspaceCell, formatWorkspaceMetric } from '@/lib/workspace-view';
 import { cn } from '@/lib/utils';
-import { readFirstXlsxWorksheet } from '@/lib/xlsx-import';
+import { MAX_IMPORT_BYTES, readImportXlsx, type ImportWorksheet } from '@/lib/xlsx-import';
 import { fetchCatalogCategories, fetchCatalogSchema } from '@/lib/dynamic-catalog-api';
 import {
   importFields,
@@ -405,6 +405,7 @@ export function ImportsWorkspace({ canExecute }: { canExecute: boolean }) {
   const [schemaError, setSchemaError] = useState('');
   const [dragging, setDragging] = useState(false);
   const [fileLoading, setFileLoading] = useState(false);
+  const [worksheet, setWorksheet] = useState<Omit<ImportWorksheet, 'records'> | null>(null);
   const [dirty, setDirty] = useState(false);
   const [correctionBatchId, setCorrectionBatchId] = useState('');
   useEffect(() => {
@@ -621,6 +622,7 @@ export function ImportsWorkspace({ canExecute }: { canExecute: boolean }) {
   };
 
   const reset = () => {
+    setWorksheet(null);
     setDirty(false);
     setCorrectionBatchId('');
     setPayload(format === 'csv' ? csvExamples[target] : '[]');
@@ -657,6 +659,8 @@ export function ImportsWorkspace({ canExecute }: { canExecute: boolean }) {
     )
       return;
     setDirty(false);
+    setWorksheet(null);
+    setError(null);
     setTarget(value);
     setPayload(format === 'csv' ? csvExamples[value] : '[]');
     setFileName(`${value}.${format}`);
@@ -670,22 +674,23 @@ export function ImportsWorkspace({ canExecute }: { canExecute: boolean }) {
       setError('Selecciona un archivo XLSX o CSV.');
       return;
     }
-    if (file.size > 2_000_000) {
+    const xlsx = /\.xlsx$/iu.test(file.name);
+    if (!xlsx && file.size > MAX_IMPORT_BYTES) {
       setError('El archivo supera el límite de 2 MB para esta vista previa.');
       return;
     }
     setFileLoading(true);
     try {
-      const lowerName = file.name.toLocaleLowerCase();
-      const nextFormat: ImportFormat =
-        lowerName.endsWith('.json') || lowerName.endsWith('.xlsx') ? 'json' : 'csv';
-      const nextPayload = lowerName.endsWith('.xlsx')
-        ? JSON.stringify(await readFirstXlsxWorksheet(file))
-        : await file.text();
-      if (new TextEncoder().encode(nextPayload).byteLength > 2_000_000) {
-        setError('La primera hoja supera el límite de 2 MB para validar la carga.');
+      const selected = xlsx ? await readImportXlsx(file, target) : null;
+      const nextFormat: ImportFormat = selected ? 'json' : 'csv';
+      const nextPayload = selected ? JSON.stringify(selected.records) : await file.text();
+      if (new TextEncoder().encode(nextPayload).byteLength > MAX_IMPORT_BYTES) {
+        setError('Los datos de la hoja superan el límite de 2 MB para validar la carga.');
         return;
       }
+      setWorksheet(
+        selected ? { sheetName: selected.sheetName, warnings: selected.warnings } : null,
+      );
       setDirty(true);
       setPayload(nextPayload);
       setFileName(file.name);
@@ -1113,7 +1118,7 @@ export function ImportsWorkspace({ canExecute }: { canExecute: boolean }) {
                     <Select
                       label="Destino"
                       value={target}
-                      disabled={!canExecute}
+                      disabled={!canExecute || fileLoading}
                       onChange={(event) => changeTarget(event.target.value as ImportTarget)}
                     >
                       <option value="category">Atributos por categoría</option>
@@ -1143,7 +1148,10 @@ export function ImportsWorkspace({ canExecute }: { canExecute: boolean }) {
                       <UploadCloud className="mx-auto size-9 text-primary" aria-hidden="true" />
                       <strong className="mt-3 block">Arrastra un archivo XLSX o CSV</strong>
                       <small className="mt-1 block text-muted-foreground">
-                        Máximo 2 MB · el archivo no crea ni activa SKU.
+                        {target === 'category'
+                          ? 'Máximo 2 MB'
+                          : 'Excel de hasta 16 MB · hasta 2 MB de datos por carga'}
+                        . El archivo no crea ni activa SKU.
                       </small>
                       <span className="mt-4 inline-flex rounded-lg border bg-white px-4 py-2 text-xs font-semibold">
                         Seleccionar archivo
@@ -1181,6 +1189,8 @@ export function ImportsWorkspace({ canExecute }: { canExecute: boolean }) {
                         value={payload}
                         disabled={!canExecute}
                         onChange={(event) => {
+                          setWorksheet(null);
+                          setError(null);
                           setDirty(true);
                           setPayload(event.target.value);
                           setIdempotencyKey(newKey(target));
@@ -1193,6 +1203,18 @@ export function ImportsWorkspace({ canExecute }: { canExecute: boolean }) {
                 </div>
               ) : null}
 
+              {worksheet ? (
+                <div role="status" className="mb-4 mt-3 space-y-2 rounded-lg border p-3 text-sm">
+                  <p>
+                    Hoja <strong>{worksheet.sheetName}</strong> · {rowEstimate} filas para validar
+                  </p>
+                  {worksheet.warnings.map((warning) => (
+                    <p key={warning} className="max-h-32 overflow-auto text-amber-900">
+                      {warning}
+                    </p>
+                  ))}
+                </div>
+              ) : null}
               {step === 1 ? (
                 <div className="grid gap-5 lg:grid-cols-[minmax(0,1.35fr)_minmax(280px,0.65fr)]">
                   <Card className="overflow-hidden shadow-none">
@@ -1448,6 +1470,7 @@ export function ImportsWorkspace({ canExecute }: { canExecute: boolean }) {
                     !canExecute ||
                     loading ||
                     fileLoading ||
+                    (step === 0 && !!error) ||
                     (step === 2 &&
                       (schemaLoading ||
                         !!schemaError ||

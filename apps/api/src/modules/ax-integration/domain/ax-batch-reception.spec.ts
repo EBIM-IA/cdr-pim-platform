@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { planAxFields } from './entities/ax-field-plan';
 
 import {
   MAX_WARNING_INDEXES,
@@ -18,9 +19,9 @@ const completeProduct: ReceivedAxProduct = {
   bloqueadoVenta: false,
   bloqueadoCompra: true,
   fechaModificacion: '2026-11-30T15:00:00Z',
-  codigoUnificador: null,
-  frecuencia: null,
-  especificacionTecnica: null,
+  codigoUnificador: 'U-01',
+  frecuencia: 'X',
+  especificacionTecnica: 'Cerrado',
 };
 
 function summarize(products: readonly ReceivedAxProduct[]) {
@@ -31,8 +32,45 @@ function summarize(products: readonly ReceivedAxProduct[]) {
 }
 
 describe('summarizeContractWarnings', () => {
-  it('accepts a complete hierarchy, false flags and explicit null for optional ERP values', () => {
+  it('accepts a complete hierarchy, false flags and omitted optional description and line', () => {
     expect(summarize([completeProduct])).toEqual({ warnings: [], warningRecordCount: 0 });
+  });
+
+  it('keeps populated fields and never includes missing values or PIM-only data in an AX change', () => {
+    const received = {
+      ...completeProduct,
+      marca: '  ',
+      frecuencia: '',
+      codigoUnificador: null,
+      especificacionTecnica: null,
+      descripcion: ' ',
+      peso_kg: '23',
+      bloqueadoVenta: false,
+    };
+    const result = summarize([received]);
+    expect(result.warningRecordCount).toBe(1);
+    expect(result.warnings.map((w) => w.code)).toEqual([
+      'AX_MARCA_MISSING',
+      'AX_CODIGO_UNIFICADOR_MISSING',
+      'AX_FRECUENCIA_MISSING',
+      'AX_ESPECIFICACION_TECNICA_MISSING',
+      'AX_DESCRIPCION_MISSING',
+    ]);
+    const previous = {
+      marca: 'Original',
+      frecuencia_articulo: 'Y',
+      peso_kg: '32',
+      bloqueado_venta: true,
+    };
+    const plan = planAxFields(received, new Set(Object.keys(previous)));
+    expect(plan.preservedFields).toEqual(['Marca', 'Frecuencia']);
+    expect(plan.missingFields).toContain('Código unificador');
+    expect({ ...previous, ...plan.candidates }).toMatchObject({
+      ...previous,
+      bloqueado_venta: false,
+    });
+    expect(plan.candidates).not.toHaveProperty('codigo_unificador');
+    expect(plan.candidates).not.toHaveProperty('descripcion');
   });
 
   it('reports every missing contract field', () => {
@@ -56,6 +94,16 @@ describe('summarizeContractWarnings', () => {
     expect(
       result.warnings.every(({ count, productIndexes }) => count === 1 && productIndexes[0] === 0),
     ).toBe(true);
+  });
+
+  it('alerts once for a missing Sismetic frequency and preserves the current code', () => {
+    const product = { ...completeProduct, frecuencia: 'NINGUNO' };
+    expect(summarize([product]).warnings).toEqual([
+      { code: 'AX_FRECUENCIA_MISSING', count: 1, productIndexes: [0] },
+    ]);
+    const plan = planAxFields(product, new Set(['frecuencia_articulo']));
+    expect(plan.preservedFields).toEqual(['Frecuencia']);
+    expect(plan.candidates).not.toHaveProperty('frecuencia_articulo');
   });
 
   it('distinguishes blank or null required values from invalid selections', () => {

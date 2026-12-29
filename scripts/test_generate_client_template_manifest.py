@@ -16,6 +16,48 @@ SPEC.loader.exec_module(GENERATOR)
 
 
 class GenerateClientTemplateManifestTest(unittest.TestCase):
+    def test_schema_only_keeps_both_sections_and_units_without_sample_data(self) -> None:
+        workbook = Workbook()
+        matrix = workbook.active
+        matrix.title = "CATEGORIAS-BUSQUEDA"
+        matrix.append(["Categoria"])
+        matrix.append(["A", "B", "CARBON", "INDUSTRIAL", None, None, None, None, 113])
+        sheet = workbook.create_sheet("113. CARBON")
+        for column, label in enumerate([
+            "Código de Articulo - CDR", "EAN", "Peso [kg]", "Peso / Cont. Neto (lb)",
+            "Longitud del cordon (mm)", "Predeterminado", "Predeterminado"
+        ], 3):
+            sheet.cell(1, column, "IMAGEN" if column == 5 else "NUMERICO" if column in (6,7) else "ALFANUMERICO")
+            sheet.cell(2, column, "OPCIONAL" if column == 4 else "OBLIGATORIO")
+            sheet.cell(7, column, "SI")
+            sheet.cell(11, column, label)
+        sheet.cell(10, 8, "3. DIMENSIONES (diámetros)")
+        sheet.cell(10, 9, "4. DATOS DE RENDIMIENTO (cargas)")
+        sheet.cell(12, 3, "SKU-SIN-UNIFICADOR")
+        sheet.cell(12, 5, 0.04)
+        sheet.cell(14, 3, "PLANO REFERENCIAL")
+        workbook.create_sheet("OEM").cell(11, 3, "Otro grupo")
+        manifest = GENERATOR.extract_manifest(workbook, Path("input.xlsx"), "0" * 64, True)
+        self.assertEqual(manifest["source"]["productCount"], 0)
+        self.assertFalse(any(manifest["relations"].values()))
+        self.assertNotIn("SKU-SIN-UNIFICADOR", str(manifest))
+        attrs = {a["key"]: a for a in manifest["templates"][0]["attributes"]}
+        self.assertEqual(attrs["codigo_articulo"]["sourceColumn"], 3)
+        self.assertFalse(attrs["codigo_ean"]["required"])
+        self.assertTrue(attrs["longitud_del_cordon_mm"]["required"])
+        self.assertIn("predeterminado_dimensiones", attrs)
+        self.assertIn("predeterminado_datos_de_rendimiento", attrs)
+        defs = {d["key"]: d for d in manifest["definitions"]}
+        self.assertEqual(defs["peso_kg"]["dataType"], "text")
+        self.assertEqual(defs["peso_cont_neto_lb"]["unit"], "lb")
+        self.assertEqual(defs["longitud_del_cordon_mm"]["unit"], "mm")
+        self.assertIn("WEIGHT_ASSET_TYPE", {item["code"] for item in manifest["diagnostics"]})
+        with self.assertRaisesRegex(ValueError, "SKU/código unificador vacío"):
+            GENERATOR.extract_manifest(workbook, Path("input.xlsx"), "0" * 64, False)
+        sheet.cell(10, 9, "4. DIMENSIONES")
+        with self.assertRaisesRegex(ValueError, "sección única"):
+            GENERATOR.extract_manifest(workbook, Path("input.xlsx"), "0" * 64, True)
+
     def test_normalizes_all_supported_boolean_markers(self) -> None:
         self.assertIs(GENERATOR.parse_boolean("SI"), True)
         self.assertIs(GENERATOR.parse_boolean("S"), True)

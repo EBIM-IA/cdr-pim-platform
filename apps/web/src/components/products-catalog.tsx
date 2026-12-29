@@ -816,16 +816,16 @@ export function ProductsCatalog({
           description={
             view === 'catalog' && result
               ? showCompleteness
-                ? `${formatNumber(total)} SKU · sincronizados desde ERP (Sismetic / AX)`
+                ? `${formatNumber(total)} SKU en el catálogo del PIM`
                 : `${formatNumber(total)} ${total === 1 ? 'código unificador' : 'códigos unificadores'} · ${formatNumber(result.totalArticles ?? total)} ${(result.totalArticles ?? total) === 1 ? 'artículo' : 'artículos'} · ${formatNumber(result.totalBrands ?? result.facets.brands.length)} ${(result.totalBrands ?? result.facets.brands.length) === 1 ? 'marca' : 'marcas'}`
-              : 'Productos sincronizados desde ERP (Sismetic / AX)'
+              : 'Productos registrados en el PIM'
           }
           actions={catalogActions}
         />
       ) : null}
       {!consultation ? (
         <ScreenGuide
-          objective="Catálogo maestro: busca los SKU recibidos desde ERP, consulta sus especificaciones y completa sus atributos."
+          objective="Busca los SKU del catálogo, consulta sus especificaciones y completa sus atributos."
           actions={[
             'Busca por SKU, descripción, marca o atributos y combina filtros.',
             'La vista Tabla permite ordenar, filtrar por columna y editar los atributos autorizados.',

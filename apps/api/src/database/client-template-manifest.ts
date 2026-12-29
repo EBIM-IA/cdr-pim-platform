@@ -74,6 +74,8 @@ export interface ClientManifestDefinition {
 }
 
 export interface ClientManifestTemplateAttribute {
+  /** One-based column in the reviewed schema-only workbook. */
+  readonly sourceColumn?: number;
   readonly key: string;
   readonly required: boolean;
   readonly replicable: boolean;

@@ -1,6 +1,7 @@
 import { type Clock, newUuid } from '@cdr/shared';
 import { EmailDeliveryError, type EmailSenderPort } from '../../../shared/email/email-sender.port';
 import type { AxAlertDelivery, AxAlertsPort } from '../domain/ports/ax-alerts.port';
+import { axFields } from '../domain/entities/ax-field-plan';
 
 const LEASE_SECONDS = 30;
 // The transport contract requires an idempotency window of at least 24 hours.
@@ -58,8 +59,23 @@ function buildAlertText(alert: AxAlertDelivery): string {
     `Registros con advertencias: ${alert.warningRecordCount} (${warningRate})`,
     `Identificador de correlación: ${alert.correlationId}`,
     '',
-    ...alert.warnings.map((warning) => `${warning.code}: ${warning.count}`),
+    ...alert.warnings.map((warning) => {
+      const label = axFields.find((field) => field.code === warning.code)?.label;
+      const codes = warning.productIndexes
+        .map((index) => alert.itemCodes[index])
+        .filter((code): code is string => !!code)
+        .map((code) => code.replace(/[\r\n\t]/gu, ' '));
+      const remaining = warning.count - codes.length;
+      return [
+        label ? `Falta el dato «${label}»` : 'Valor fuera de la lista permitida',
+        `${warning.code}: ${warning.count}`,
+        ...(codes.length
+          ? [`Artículos: ${codes.join(', ')}${remaining > 0 ? ` y ${remaining} más` : ''}`]
+          : []),
+      ].join(' · ');
+    }),
     '',
-    'Consulta Integraciones → Monitor de integraciones en el PIM para revisar el lote.',
+    'Un dato vacío de AX conserva el valor que ya tenga el artículo en el PIM.',
+    'Consulta Integraciones → Lotes recibidos para ver el detalle completo por artículo o descargar el CSV.',
   ].join('\n');
 }

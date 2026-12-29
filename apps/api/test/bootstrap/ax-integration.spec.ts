@@ -380,27 +380,35 @@ describe('AX -> PIM inbound HTTP pipeline', () => {
         especificacionObservacion: null,
       },
     },
-  ])('receives the $format category path without a line code or warnings', async ({ fields }) => {
-    const incoming = {
-      ...batch,
-      productos: [
-        {
-          ...batch.productos[0],
-          codigoLinea: undefined,
-          frecuencia: 'X',
-          ecommerce: false,
-          bloqueadoVenta: false,
-          bloqueadoCompra: false,
-          ...fields,
-        },
-      ],
-    };
-    const response = await postFromAx().send(incoming).expect(202);
+  ])(
+    'accepts the $format category path and alerts on a null specification, not an omitted line',
+    async ({ fields }) => {
+      const incoming = {
+        ...batch,
+        productos: [
+          {
+            ...batch.productos[0],
+            codigoLinea: undefined,
+            frecuencia: 'X',
+            ecommerce: false,
+            bloqueadoVenta: false,
+            bloqueadoCompra: false,
+            ...fields,
+          },
+        ],
+      };
+      const response = await postFromAx().send(incoming).expect(202);
 
-    expect(response.body).toMatchObject({ estado: 'RECIBIDO', registrosRecibidos: 1 });
-    expect(inbox.batches[0]?.productos[0]).not.toHaveProperty('codigoLinea');
-    expect(inbox.batches[0]).toMatchObject({ warningRecordCount: 0, contractWarnings: [] });
-  });
+      expect(response.body).toMatchObject({ estado: 'RECIBIDO', registrosRecibidos: 1 });
+      expect(inbox.batches[0]?.productos[0]).not.toHaveProperty('codigoLinea');
+      expect(inbox.batches[0]).toMatchObject({
+        warningRecordCount: 1,
+        contractWarnings: [
+          { code: 'AX_ESPECIFICACION_TECNICA_MISSING', count: 1, productIndexes: [0] },
+        ],
+      });
+    },
+  );
 
   it('returns the issue path for a duplicate article and rejects a batch of 1001 products', async () => {
     const product = batch.productos[0];
@@ -455,6 +463,7 @@ describe('AX -> PIM inbound HTTP pipeline', () => {
       fields: {
         ...completeProduct,
         ...sismeticBatch.productos[0],
+        frecuencia: 'X',
         especificacionObservacion: 'A'.repeat(1000),
       },
     },

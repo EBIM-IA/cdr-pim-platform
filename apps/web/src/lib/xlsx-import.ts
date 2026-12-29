@@ -1,3 +1,31 @@
+import type { ImportTarget } from '@cdr/contracts';
+
+import { importFields, matchImportField } from './import-mapping';
+
+const RELATION_SHEETS = { oem: 'OEM', homologs: 'HOMOLOGOS', applications: 'APLICACIONES' };
+export const MAX_IMPORT_BYTES = 2_000_000;
+export const MAX_RELATION_WORKBOOK_BYTES = 16_000_000;
+
+interface WorksheetRow {
+  number: number;
+  values: string[];
+  unsafeNumbers: number[];
+}
+
+function normalizedSheetName(name: string) {
+  return name
+    .normalize('NFD')
+    .replace(/\p{Diacritic}/gu, '')
+    .trim()
+    .toUpperCase();
+}
+
+export interface ImportWorksheet {
+  records: Record<string, string>[];
+  sheetName: string;
+  warnings: string[];
+}
+
 const MAX_ZIP_ENTRIES = 2_000;
 const MAX_XML_BYTES = 32_000_000;
 const MAX_ROWS = 10_001; // header + the API's 10,000-row limit
@@ -18,7 +46,107 @@ export async function readFirstXlsxWorksheet(file: File): Promise<Record<string,
 }
 
 export async function parseFirstXlsxWorksheet(buffer: ArrayBuffer): Promise<string[][]> {
+  return (await parseWorksheet(buffer)).rows.map((row) => row.values);
+}
+
+export async function readImportXlsx(file: File, target: ImportTarget): Promise<ImportWorksheet> {
+  const limit = target === 'category' ? MAX_IMPORT_BYTES : MAX_RELATION_WORKBOOK_BYTES;
+  if (file.size > limit) throw new Error(`El archivo supera el límite de ${limit / 1_000_000} MB.`);
+  const requested = target === 'category' ? undefined : RELATION_SHEETS[target];
+  const { rows, sheetName } = await parseWorksheet(await file.arrayBuffer(), requested);
+  if (target === 'category') {
+    return {
+      records: worksheetRowsToRecords(rows.map((row) => row.values)),
+      sheetName,
+      warnings: [],
+    };
+  }
+  const fields = importFields[target];
+  // Only recognize the client's offset layout by its complete set of required headers.
+  const headerIndex = rows.findIndex((row) => {
+    if (row.number !== 10 || row.values.slice(0, 2).some((value) => value.trim())) return false;
+    const keys = row.values.slice(2).map((value) => matchImportField(value, fields));
+    return fields.every((field) => !field.required || keys.includes(field.key));
+  });
+  const offset = headerIndex >= 0 ? 2 : 0;
+  const header = rows[Math.max(0, headerIndex)]?.values.slice(offset) ?? [];
+  if (!header.length) throw new Error('La hoja seleccionada está vacía.');
+  const data = rows.slice(Math.max(0, headerIndex) + 1);
+  if (data.length >= MAX_ROWS)
+    throw new Error('El Excel supera el límite de 10 000 filas de datos.');
+  const seen = new Set<string>();
+  const duplicates: number[] = [];
+  const unsafe: string[] = [];
+  const missingBrands: number[] = [];
+  const brandColumn = header.findIndex(
+    (value) => matchImportField(value, fields) === 'externalBrand',
+  );
+  const matrix = [header];
+  for (const row of data) {
+    const values = row.values.slice(offset);
+    if (values.every((value) => !value.trim())) continue;
+    if (values.slice(header.length).some((value) => value.trim())) {
+      throw new Error(`Hay datos sin encabezado en la fila ${row.number}.`);
+    }
+    // A numeric scientific cell may already have lost digits in Excel. Never guess its code.
+    const risky = row.unsafeNumbers.filter(
+      (column) => column >= offset && column < header.length + offset,
+    );
+    if (risky.length) {
+      unsafe.push(...risky.map((column) => `${header[column - offset]} (fila ${row.number})`));
+      continue;
+    }
+    if (
+      headerIndex >= 0 &&
+      target === 'homologs' &&
+      brandColumn >= 0 &&
+      !values[brandColumn]?.trim()
+    ) {
+      missingBrands.push(row.number);
+      continue;
+    }
+    if (headerIndex >= 0 && target === 'oem') {
+      const key = JSON.stringify(header.map((_, index) => values[index] ?? ''));
+      if (seen.has(key)) {
+        duplicates.push(row.number);
+        continue;
+      }
+      seen.add(key);
+    }
+    matrix.push(values);
+  }
+  const warnings: string[] = [];
+  if (unsafe.length)
+    warnings.push(
+      `Se apartaron valores en formato científico. Solicita los originales como texto en ${unsafe.join(', ')}.`,
+    );
+  if (missingBrands.length)
+    warnings.push(`Homólogos sin marca apartados en las filas ${missingBrands.join(', ')}.`);
+  if (duplicates.length)
+    warnings.push(
+      `Se omitieron ${duplicates.length} repeticiones idénticas de OEM en las filas ${duplicates.join(', ')}.`,
+    );
+  const records = worksheetRowsToRecords(matrix);
+  if (!records.length) throw new Error(['No quedan filas para validar.', ...warnings].join(' '));
+  return { records, sheetName, warnings };
+}
+
+function scientificStyles(xml: XMLDocument): Set<number> {
+  const formats = new Set(['11', '48']);
+  for (const format of xml.querySelectorAll('numFmt')) {
+    if (/E[+-][0#]+/iu.test(format.getAttribute('formatCode') ?? ''))
+      formats.add(format.getAttribute('numFmtId') ?? '');
+  }
+  const styles = new Set<number>();
+  xml.querySelectorAll('cellXfs > xf').forEach((style, index) => {
+    if (formats.has(style.getAttribute('numFmtId') ?? '0')) styles.add(index);
+  });
+  return styles;
+}
+
+async function parseWorksheet(buffer: ArrayBuffer, requested?: string) {
   const entries = zipEntries(buffer);
+  let sheetName = 'Primera hoja';
   const byName = new Map(entries.map((entry) => [entry.name, entry]));
   let sheetPath = 'xl/worksheets/sheet1.xml';
   const workbook = byName.get('xl/workbook.xml');
@@ -27,33 +155,49 @@ export async function parseFirstXlsxWorksheet(buffer: ArrayBuffer): Promise<stri
   if (workbook && relationships) {
     const workbookXml = parseXml(await readZipText(buffer, workbook));
     const relationshipsXml = parseXml(await readZipText(buffer, relationships));
-    const firstSheet = workbookXml.getElementsByTagName('sheet')[0];
-    const relationId = firstSheet?.getAttribute('r:id');
+    const sheets = [...workbookXml.getElementsByTagName('sheet')];
+    const names = sheets.map((sheet) => normalizedSheetName(sheet.getAttribute('name') ?? ''));
+    const relationWorkbook = names.some((name) => Object.values(RELATION_SHEETS).includes(name));
+    // Exports such as Datos + Instrucciones keep their original first-sheet workflow.
+    const selected = requested && relationWorkbook ? sheets[names.indexOf(requested)] : sheets[0];
+    if (!selected)
+      throw new Error(`No se encontró la hoja ${requested ?? 'de datos'} en el Excel.`);
+    sheetName = selected.getAttribute('name') ?? sheetName;
+    const relationId = selected.getAttribute('r:id');
     const relation = [...relationshipsXml.getElementsByTagName('Relationship')].find(
       (candidate) => candidate.getAttribute('Id') === relationId,
     );
     const target = relation?.getAttribute('Target');
-    if (target) sheetPath = workbookTargetPath(target);
+    if (!relationId || !target || relation?.getAttribute('TargetMode') === 'External') {
+      throw new Error('La hoja seleccionada no tiene una referencia interna válida.');
+    }
+    sheetPath = workbookTargetPath(target);
   }
 
   const sheet = byName.get(sheetPath);
-  if (!sheet) throw new Error('No se encontró la primera hoja del archivo Excel.');
+  if (!sheet) throw new Error('No se encontró la hoja seleccionada del archivo Excel.');
 
+  const styles = byName.get('xl/styles.xml');
+  const scientific =
+    requested && styles
+      ? scientificStyles(parseXml(await readZipText(buffer, styles)))
+      : new Set<number>();
   const sharedStringsEntry = byName.get('xl/sharedStrings.xml');
   const sharedStrings = sharedStringsEntry
-    ? [...parseXml(await readZipText(buffer, sharedStringsEntry)).getElementsByTagName('si')].map(
+    ? [...parseXml(await readZipText(buffer, sharedStringsEntry)).querySelectorAll('si')].map(
         (item) =>
           [...item.getElementsByTagName('t')].map((text) => text.textContent ?? '').join(''),
       )
     : [];
 
   const document = parseXml(await readZipText(buffer, sheet));
-  const rowElements = [...document.getElementsByTagName('row')];
-  if (rowElements.length > MAX_ROWS) {
+  const rowElements = [...document.querySelectorAll('sheetData > row')];
+  if (rowElements.length > MAX_ROWS + (requested ? 9 : 0)) {
     throw new Error('El Excel supera el límite de 10 000 filas de datos.');
   }
 
-  return rowElements.map((row) => {
+  const rows: WorksheetRow[] = rowElements.map((row, index) => {
+    const unsafeNumbers: number[] = [];
     const values: string[] = [];
     for (const cell of [...row.getElementsByTagName('c')]) {
       const column = columnIndex(cell.getAttribute('r'));
@@ -62,6 +206,14 @@ export async function parseFirstXlsxWorksheet(buffer: ArrayBuffer): Promise<stri
       }
       const type = cell.getAttribute('t');
       const raw = cell.getElementsByTagName('v')[0]?.textContent ?? '';
+      if (
+        requested &&
+        (!type || type === 'n') &&
+        raw &&
+        (scientific.has(Number(cell.getAttribute('s'))) || /[eE][+-]?\d+$/u.test(raw))
+      ) {
+        unsafeNumbers.push(column);
+      }
       values[column] =
         type === 's'
           ? (sharedStrings[Number(raw)] ?? '')
@@ -69,8 +221,13 @@ export async function parseFirstXlsxWorksheet(buffer: ArrayBuffer): Promise<stri
             ? [...cell.getElementsByTagName('t')].map((text) => text.textContent ?? '').join('')
             : raw;
     }
-    return Array.from(values, (value) => value ?? '');
+    return {
+      number: Number(row.getAttribute('r')) || index + 1,
+      values: Array.from(values, (value) => value ?? ''),
+      unsafeNumbers,
+    };
   });
+  return { rows, sheetName };
 }
 
 export function worksheetRowsToRecords(
@@ -152,15 +309,30 @@ async function readZipText(buffer: ArrayBuffer, entry: ZipEntry): Promise<string
     view.getUint16(entry.offset + 28, true);
   ensureRange(bytes, start, entry.compressedSize);
   const compressed = bytes.slice(start, start + entry.compressedSize);
-  if (entry.method === 0) return new TextDecoder().decode(compressed);
+  if (entry.method === 0) {
+    if (entry.size !== compressed.byteLength) throw new Error('Tamaño inválido en el Excel.');
+    return new TextDecoder().decode(compressed);
+  }
   if (entry.method !== 8 || typeof DecompressionStream === 'undefined') {
     throw new Error('Este navegador no puede descomprimir el XLSX; usa CSV o JSON.');
   }
   const stream = new Blob([compressed])
     .stream()
     .pipeThrough(new DecompressionStream('deflate-raw'));
-  const decompressed = await new Response(stream).arrayBuffer();
-  if (decompressed.byteLength > MAX_XML_BYTES || decompressed.byteLength !== entry.size) {
+  const reader = stream.getReader();
+  const decompressed = new Uint8Array(entry.size);
+  let written = 0;
+  while (true) {
+    const chunk = await reader.read();
+    if (chunk.done) break;
+    if (written + chunk.value.byteLength > entry.size) {
+      await reader.cancel();
+      throw new Error('El contenido interno del Excel supera su tamaño declarado.');
+    }
+    decompressed.set(chunk.value, written);
+    written += chunk.value.byteLength;
+  }
+  if (written !== entry.size) {
     throw new Error('El contenido interno del Excel no coincide con su tamaño declarado.');
   }
   return new TextDecoder().decode(decompressed);

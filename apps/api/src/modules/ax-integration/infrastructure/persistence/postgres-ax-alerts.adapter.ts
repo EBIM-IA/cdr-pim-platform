@@ -97,7 +97,7 @@ export class PostgresAxAlerts implements AxAlertsPort {
           return null;
         }
         const [delivery] = await tx<
-          (Omit<AxAlertDelivery, 'receivedAt'> & { receivedAtMs: number })[]
+          (Omit<AxAlertDelivery, 'receivedAt' | 'itemCodes'> & { receivedAtMs: number })[]
         >`
         UPDATE ax_alert_outbox outbox
         SET first_attempt_at = COALESCE(first_attempt_at, ${now.toISOString()}::timestamptz),
@@ -111,7 +111,15 @@ export class PostgresAxAlerts implements AxAlertsPort {
       `;
         if (!delivery) return null;
         const { receivedAtMs, ...alert } = delivery;
-        return { ...alert, receivedAt: new Date(receivedAtMs) };
+        const rows = await tx<{ code: string }[]>`
+          SELECT item_code AS code FROM ax_inbound_records
+          WHERE batch_id = ${batchId}::uuid ORDER BY row_number
+        `;
+        return {
+          ...alert,
+          receivedAt: new Date(receivedAtMs),
+          itemCodes: rows.map((row) => row.code),
+        };
       }),
     );
   }

@@ -8,6 +8,29 @@ import {
 } from './import-mapping';
 
 describe('import mapping', () => {
+  it('maps singular OEM brands and the client header without granting approval', () => {
+    const fields = [...importFields.oem];
+    const records = ['ACTIVO', 'Inactivo', 'revisar'].map((Estado) => ({
+      'Código Unificador': '0001',
+      'Códigp OEM': '0023',
+      Marca: 'VW/AUDI',
+      Estado,
+    }));
+    const mapping = Object.fromEntries(
+      Object.keys(records[0]!).map((key) => [key, matchImportField(key, fields)]),
+    );
+    const mapped = mapImportRecords(records, mapping, fields);
+    expect(mapped[0]).toEqual({
+      unifiedCode: '0001',
+      oemCode: '0023',
+      brands: 'VW/AUDI',
+      active: true,
+    });
+    expect(mapped[1]?.active).toBe(false);
+    expect(mapped[2]?.active).toBe('revisar');
+    expect(matchImportField('Estado', importFields.homologs)).toBe('active');
+    expect(matchImportField('Estado', importFields.applications)).toBe('');
+  });
   it('parses CSV quoted delimiters and multiline cells without changing row data', () => {
     expect(
       parseImportSource('Grupo;Marca;Modelo\r\nA;"Toyota; Lexus";"Modelo\ncompleto"', 'csv'),

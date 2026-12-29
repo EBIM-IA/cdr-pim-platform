@@ -15,6 +15,7 @@ const alert: AxAlertDelivery = {
   receivedAt: now,
   recordCount: 10,
   warningRecordCount: 2,
+  itemCodes: ['SKU-OK', '000052', 'AZ-09'],
   warnings: [{ code: 'AX_MARCA_MISSING', count: 2, productIndexes: [1, 2] }],
 };
 
@@ -72,6 +73,9 @@ describe('delivering AX alerts', () => {
       }),
     );
     expect(send.mock.calls[0]?.[0]?.text).toMatch(/Registros con advertencias: 2 \(20\s*%\)/u);
+    expect(send.mock.calls[0]?.[0]?.text).toContain('Falta el dato «Marca»');
+    expect(send.mock.calls[0]?.[0]?.text).toContain('Artículos: 000052, AZ-09');
+    expect(send.mock.calls[0]?.[0]?.text).not.toContain('SKU-OK');
     expect(alerts.settle).toHaveBeenCalledWith(batchId, expect.any(String), now, 'sent');
   });
 
