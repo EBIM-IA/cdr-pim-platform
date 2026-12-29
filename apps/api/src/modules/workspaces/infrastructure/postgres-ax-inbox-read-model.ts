@@ -27,6 +27,9 @@ type RawBatch = Omit<Batch, 'sentAt' | 'receivedAt'> & {
 const asIso = (value: Date | string): string => new Date(value).toISOString();
 const present = (row: RawBatch): Batch => ({
   ...row,
+  application: row.application
+    ? { ...row.application, processedAt: asIso(row.application.processedAt) }
+    : null,
   sentAt: asIso(row.sentAt),
   receivedAt: asIso(row.receivedAt),
 });
@@ -38,7 +41,7 @@ export class PostgresAxInboxReadModel {
   async read(query: WorkspaceQuery): Promise<AxInboxMonitorDto> {
     const page = query.page ?? 1,
       pageSize = query.pageSize ?? 100;
-    const [totals, batches] = await Promise.all([
+    const [totals, batches, controls] = await Promise.all([
       this.sql<({ batches: number; records: number } & CatalogComparison)[]>`WITH codes AS (
           SELECT item_code, COUNT(*) AS occurrences FROM ax_inbound_records GROUP BY item_code
         )
@@ -51,13 +54,20 @@ export class PostgresAxInboxReadModel {
         FROM codes c LEFT JOIN products p ON p.sku = c.item_code`,
       this.sql<
         RawBatch[]
-      >`SELECT id::text, external_batch_id AS "externalId", sent_at AS "sentAt", received_at AS "receivedAt", source_system AS "sourceSystem", correlation_id AS "correlationId", status, record_count AS "recordCount" FROM ax_inbound_batches ORDER BY received_at DESC, id DESC LIMIT 50`,
+      >`SELECT id::text, external_batch_id AS "externalId", sent_at AS "sentAt", received_at AS "receivedAt", source_system AS "sourceSystem", correlation_id AS "correlationId", status, record_count AS "recordCount"  , (SELECT jsonb_build_object('created',res.created_count,'updated',res.updated_count,'review',res.review_count,'processedAt',res.processed_at)
+       FROM ax_catalog_results res WHERE res.batch_id=ax_inbound_batches.id) AS application
+       FROM ax_inbound_batches ORDER BY received_at DESC, id DESC LIMIT 50`,
+      this.sql<
+        { enabled: boolean; revision: number; startAt: Date | string | null }[]
+      >`SELECT enabled,revision,start_at AS "startAt" FROM ax_catalog_control WHERE id='default'`,
     ]);
     let selected = batches[0];
     if (query.axBatchId) {
       const rows = await this.sql<
         RawBatch[]
-      >`SELECT id::text, external_batch_id AS "externalId", sent_at AS "sentAt", received_at AS "receivedAt", source_system AS "sourceSystem", correlation_id AS "correlationId", status, record_count AS "recordCount" FROM ax_inbound_batches WHERE external_batch_id = ${query.axBatchId} LIMIT 1`;
+      >`SELECT id::text, external_batch_id AS "externalId", sent_at AS "sentAt", received_at AS "receivedAt", source_system AS "sourceSystem", correlation_id AS "correlationId", status, record_count AS "recordCount"  , (SELECT jsonb_build_object('created',res.created_count,'updated',res.updated_count,'review',res.review_count,'processedAt',res.processed_at)
+       FROM ax_catalog_results res WHERE res.batch_id=ax_inbound_batches.id) AS application
+       FROM ax_inbound_batches WHERE external_batch_id = ${query.axBatchId} LIMIT 1`;
       selected = rows[0];
       if (!selected) throw new NotFoundError('AX inbox batch', query.axBatchId);
     }
@@ -66,7 +76,7 @@ export class PostgresAxInboxReadModel {
           this.sql<RawRecord[]>`
             SELECT r.id::text, r.row_number AS "rowNumber", r.item_code AS "itemCode",
               r.supplier_code AS "supplierCode", r.source_modified_at AS "sourceModifiedAt",
-              r.payload, p.id IS NOT NULL AS "inCatalog",
+              r.payload,res.outcomes->(r.row_number-1) AS outcome, p.id IS NOT NULL AS "inCatalog",
               ARRAY(
                 SELECT d.key FROM product_attribute_values v
                 JOIN attribute_definitions d ON d.id = v.attribute_definition_id
@@ -82,6 +92,7 @@ export class PostgresAxInboxReadModel {
                 )
               ) AS "populatedKeys"
             FROM ax_inbound_records r LEFT JOIN products p ON p.sku = r.item_code
+            LEFT JOIN ax_catalog_results res ON res.batch_id=r.batch_id
             WHERE r.batch_id = ${selected.id}::uuid
             ORDER BY r.row_number LIMIT ${pageSize} OFFSET ${(page - 1) * pageSize}
           `,
@@ -119,7 +130,12 @@ export class PostgresAxInboxReadModel {
       }),
       page,
       pageSize,
-      catalogApplicationEnabled: false,
+      catalogApplicationEnabled: controls[0]?.enabled ?? false,
+      catalogControl: {
+        enabled: controls[0]?.enabled ?? false,
+        revision: controls[0]?.revision ?? 0,
+        startAt: controls[0]?.startAt ? asIso(controls[0].startAt) : null,
+      },
     };
   }
 }

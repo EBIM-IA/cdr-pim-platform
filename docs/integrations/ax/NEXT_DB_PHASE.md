@@ -16,7 +16,9 @@
 
 El brief «Contrato AX → PIM v1.2» del 30 de noviembre de 2026 remite a la «Especificación Técnica de Integración de Catálogo v2.1» como referencia para estas decisiones. La [guía del contrato](./CDR_AX_QAS_INTEGRATION.md) y el [JSON Schema de negocio](./CDR_PIM_AX_v1.2_schema.json) están disponibles en el repositorio.
 
-## Confirmaciones para aplicar datos al catálogo
+## Validaciones para la carga histórica
+
+El [procesador del catálogo](./PROCESAMIENTO_CATALOGO.md) permite simular y aplicar un lote, activar entregas nuevas o seleccionar un punto de inicio. La automatización se instala en pausa. Los criterios conservadores del procesador se pueden validar con un lote controlado mientras se confirman los siguientes puntos de negocio.
 
 | #   | Regla                               | Propuesta pendiente de confirmación                                                                       |
 | --- | ----------------------------------- | --------------------------------------------------------------------------------------------------------- |
@@ -36,4 +38,4 @@ Antes de la aplicación al catálogo, regenerar el manifiesto desde el último l
 
 Completar además el mapeo de `codigoProveedor` y su alcance de unicidad por proveedor o marca, la normalización y precedencia de la marca y el tratamiento de la ruta `ADQUISICIONES/MERCADERÍAS`. La asociación al grupo de equivalencia requiere definir el alta y el tratamiento de conflictos. Conservar la fecha de modificación de AX como dato de origen y confirmar el uso de la fecha de creación.
 
-El receptor seguirá guardando lotes en el buzón mientras se confirman estas reglas y se implementa el procesador. Código de aduana, medidas, homólogos y OEM requieren una versión posterior del contrato. EAN, peso y unidades por caja se mantienen bajo la autoridad de usuario o fuente externa según la plantilla.
+El receptor conserva el historial independientemente de si está activo el procesamiento. Código de aduana, medidas, homólogos y OEM requieren una versión posterior del contrato. EAN, peso y unidades por caja se mantienen bajo la autoridad de usuario o fuente externa según la plantilla.

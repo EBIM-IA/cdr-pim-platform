@@ -1,3 +1,8 @@
+import {
+  axCatalogControlSchema,
+  axCatalogOutcomeSchema,
+  axCatalogSummarySchema,
+} from './ax-catalog';
 import { z } from 'zod';
 
 export const axInboxBatchSchema = z.object({
@@ -8,6 +13,7 @@ export const axInboxBatchSchema = z.object({
   sourceSystem: z.string().nullable(),
   correlationId: z.string(),
   status: z.literal('received'),
+  application: axCatalogSummarySchema.nullable().optional(),
   recordCount: z.number().int().nonnegative(),
 });
 
@@ -22,7 +28,7 @@ const axInboxBatchDetailSchema = axInboxBatchSchema.extend({
   warningRecordCount: z.number().int().nonnegative().default(0),
 });
 
-/** Reception is durable; catalog application and record-level processing are not enabled. */
+/** Catalog processing is independent of the original transport receipt. */
 export const axInboxMonitorSchema = z.object({
   totalBatches: z.number().int().nonnegative(),
   totalRecords: z.number().int().nonnegative(),
@@ -41,6 +47,7 @@ export const axInboxMonitorSchema = z.object({
       id: z.string().uuid(),
       rowNumber: z.number().int().positive(),
       itemCode: z.string(),
+      outcome: axCatalogOutcomeSchema.nullable().optional(),
       inCatalog: z.boolean().optional(),
       missingFields: z.array(z.string()).optional(),
       preservedFields: z.array(z.string()).optional(),
@@ -51,7 +58,8 @@ export const axInboxMonitorSchema = z.object({
   ),
   page: z.number().int().positive(),
   pageSize: z.number().int().positive(),
-  catalogApplicationEnabled: z.literal(false),
+  catalogApplicationEnabled: z.boolean(),
+  catalogControl: axCatalogControlSchema.optional(),
 });
 export type AxInboxMonitorDto = z.infer<typeof axInboxMonitorSchema>;
 

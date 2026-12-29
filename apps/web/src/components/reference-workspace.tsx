@@ -691,6 +691,11 @@ export function ReferenceWorkspace({
           <IntegrationsReferenceView
             workspace={workspace}
             view={active.id as 'sources' | 'monitor' | 'batches'}
+            canProcessCatalog={
+              actor?.capabilities.includes('administration:manage') === true &&
+              actor.capabilities.includes('integrations:manage') &&
+              actor.capabilities.includes('catalog:write')
+            }
             canManageAlerts={actor?.capabilities.includes('administration:manage') ?? false}
           />
         ) : definition.slug === 'administration' &&

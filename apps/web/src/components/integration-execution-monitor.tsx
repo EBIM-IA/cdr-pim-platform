@@ -62,7 +62,7 @@ export function IntegrationExecutionMonitor({
           <h3 className="font-semibold">Ejecuciones observadas</h3>
           <p className="mt-1 text-xs text-muted-foreground">
             Recepciones AX e importaciones persistidas. Recibido indica que el lote quedó guardado.
-            Aplicar los lotes AX al catálogo requiere el mapeo y las reglas aprobadas.
+            Abre el detalle del lote para consultar el resultado de cada artículo.
           </p>
           <div className="mt-4 grid items-end gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_160px_160px_auto]">
             <label className="grid gap-1 text-xs font-semibold">
@@ -204,7 +204,7 @@ export function IntegrationExecutionMonitor({
               ['Actor / origen', selected.actor ?? 'No registrado'],
               ['Correlación', selected.correlationId ?? 'No registrada'],
               ['Registros recibidos', selected.records],
-              ['Registros aplicados', selected.succeededRecords ?? 'Sin procesamiento habilitado'],
+              ['Registros aplicados', selected.succeededRecords ?? 'Sin procesar'],
               ['Errores de validación', selected.failedRecords ?? 'No evaluados'],
               ['Resultado', selected.error ?? 'Sin error de ejecución registrado'],
               ['Inicio', new Date(selected.startedAt).toLocaleString('es-PE')],

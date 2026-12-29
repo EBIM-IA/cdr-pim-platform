@@ -205,7 +205,7 @@ describe('Reference operations layouts', () => {
     );
     expect(screen.getByRole('columnheader', { name: 'Recibidos' })).toBeVisible();
     expect(screen.getByText('Todavía no se recibieron lotes AX.')).toBeVisible();
-    expect(screen.getByText('Requiere mapeo y reglas aprobadas')).toBeVisible();
+    expect(screen.getByText('Consulta los resultados por lote')).toBeVisible();
     expect(screen.getByText('Receptor PUSH durable')).toBeVisible();
   });
   it('shows persisted AX warnings and exports all contract fields from the batch', async () => {

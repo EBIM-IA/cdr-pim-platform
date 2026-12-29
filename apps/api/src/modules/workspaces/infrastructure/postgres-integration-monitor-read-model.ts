@@ -22,9 +22,13 @@ export class PostgresIntegrationMonitorReadModel {
         ) imports
       `,
       this.sql`SELECT * FROM (
-        SELECT b.id::text AS id, 'ax' AS system, 'Recepción PUSH (sin aplicar al catálogo)' AS operation, b.status, b.record_count AS records,
-          NULL::integer AS "succeededRecords", NULL::integer AS "failedRecords", b.received_at AS "startedAt", b.received_at AS "finishedAt", NULL::float AS "durationMs",
+        SELECT b.id::text AS id, 'ax' AS system, CASE WHEN result.batch_id IS NULL THEN 'Recepción PUSH (sin aplicar al catálogo)'
+          ELSE 'Procesamiento AX · '||result.review_count||' para revisar' END AS operation,
+          CASE WHEN result.batch_id IS NULL THEN b.status ELSE 'completed' END AS status, b.record_count AS records,
+          result.created_count+result.updated_count AS "succeededRecords", NULL::integer AS "failedRecords",
+          b.received_at AS "startedAt",COALESCE(result.processed_at,b.received_at) AS "finishedAt", NULL::float AS "durationMs",
           b.source_system AS actor, b.correlation_id AS "correlationId", NULL::text AS error FROM ax_inbound_batches b
+          LEFT JOIN ax_catalog_results result ON result.batch_id=b.id
         UNION ALL
         SELECT b.id::text, 'import', 'Importación · ' || b.target, CASE WHEN e.status IN ('queued','processing','failed') THEN e.status ELSE b.status END, b.total_rows,
           CASE WHEN b.status='confirmed' THEN b.valid_rows ELSE NULL END, b.invalid_rows,

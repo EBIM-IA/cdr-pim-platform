@@ -18,8 +18,7 @@ import { AxIntegrationAuthGuard } from './presentation/guards/ax-integration-aut
  * Bounded context for the Sismetic / Dynamics AX PUSH integration (contract v1.1).
  *
  * The confirmed direction is AX -> PIM. This module stores an immutable inbox and exposes
- * its reception state; it deliberately does not mutate catalog products until field-level
- * overwrite and stale-update rules are approved.
+ * its reception state. The separate ax-catalog module applies approved batches.
  *
  * Distinct from `integrations`, which still holds the earlier PULL design (ADR-008).
  */

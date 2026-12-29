@@ -33,3 +33,4 @@ export * from './unified-code-request';
 export * from './category-governance';
 
 export * from './pdf-design';
+export * from './ax-catalog';

@@ -81,7 +81,7 @@ describe('IntegrationExecutionMonitor', () => {
       'href',
       '/integrations?view=batches&axBatchId=LOTE%20AX%2F2',
     );
-    expect(drawer.getByText('Sin procesamiento habilitado')).toBeVisible();
+    expect(drawer.getByText('Sin procesar')).toBeVisible();
     expect(drawer.queryByRole('button', { name: /Reintentar/ })).not.toBeInTheDocument();
   });
 });

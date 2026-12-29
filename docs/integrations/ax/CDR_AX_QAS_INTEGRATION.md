@@ -4,7 +4,7 @@ El receptor AX → PIM admite el formato descrito en la **Especificación Técni
 
 ## Recepción de lotes
 
-Dynamics AX envía los productos y el PIM guarda el lote y sus registros en el buzón antes de responder `202 RECIBIDO`. La aplicación al catálogo maestro corresponde a una etapa posterior y requiere las [confirmaciones de mapeo y precedencia](./NEXT_DB_PHASE.md).
+Dynamics AX envía los productos y el PIM guarda el lote y sus registros en el buzón antes de responder `202 RECIBIDO`. El [procesamiento del catálogo](./PROCESAMIENTO_CATALOGO.md) se realiza por separado y permite simular el lote antes de confirmar cambios.
 
 Para los nuevos envíos, AX informa la ruta completa del árbol de categorías con los nombres de los tres niveles. Para las pruebas se usa la hoja `CATEGORIAS-BUSQUEDA` del Excel de plantillas compartido por Casa del Rulimán. El receptor conserva `codigoLinea` cuando llega en un envío anterior y admite su omisión.
 
@@ -115,7 +115,7 @@ Para v1.2, el transporte exige `codigoArticulo` y `codigoProveedor`. Los lotes a
 
 Para los registros admitidos por el transporte, el PIM avisa si falta el código de proveedor, algún nivel de categoría, tipo de aplicación, marca, algún indicador, fecha de modificación, código unificador, frecuencia o especificación técnica. Una clave ausente, un valor nulo y un texto en blanco se consideran faltantes. Una descripción o código de línea opcionales solo se revisan si vienen en el mensaje. Un indicador en falso es válido. Se siguen avisando los valores fuera de las listas de frecuencia y tipo de aplicación. Las advertencias no cambian el recibo `202`.
 
-**Integraciones → Lotes recibidos** identifica los campos faltantes para cada artículo y cuáles ya tienen datos que conservar en el PIM. La tabla revisa la página actual y el CSV incluye todas las filas del lote. El resumen conserva las advertencias registradas al recibir el lote. El detalle se calcula con las reglas y el catálogo actuales, por lo que puede diferir del resumen histórico. Los vacíos quedan fuera de los cambios propuestos. El receptor conserva el mensaje original y la aplicación automática al catálogo sigue desactivada.
+**Integraciones → Lotes Sismetic / AX** identifica los campos faltantes para cada artículo y cuáles ya tienen datos que conservar en el PIM. La tabla revisa la página actual y el CSV incluye todas las filas del lote. El resumen conserva las advertencias registradas al recibir el lote. El detalle se calcula con las reglas y el catálogo actuales, por lo que puede diferir del resumen histórico. Los vacíos quedan fuera de los cambios propuestos. El receptor conserva el mensaje original. La automatización se instala en pausa y Administración puede activarla con un alcance explícito.
 
 ### Alertas por correo
 
